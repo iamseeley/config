@@ -127,6 +127,24 @@
         "type": "github"
       }
     },
+    "krait": {
+      "inputs": {
+        "nixpkgs": "nixpkgs"
+      },
+      "locked": {
+        "lastModified": 1794757328,
+        "narHash": "sha256-ciySGJ4xNuUGPzsG+KWViVL2nqQRALdp7znfnLlvsaU=",
+        "ref": "refs/heads/main",
+        "rev": "fa805e3914855626e4c9f3baa42ff4f3f0ed70c2",
+        "revCount": 49,
+        "type": "git",
+        "url": "file:///Users/tseeley/Workspace/krait/krait"
+      },
+      "original": {
+        "type": "git",
+        "url": "file:///Users/tseeley/Workspace/krait/krait"
+      }
+    },
     "nix-darwin": {
       "inputs": {
         "nixpkgs": [
@@ -150,16 +168,16 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1777954456,
-        "narHash": "sha256-hGdgeU2Nk87RAuZyYjyDjFL6LK7dAZN5RE9+hrDTkDU=",
+        "lastModified": 1794552581,
+        "narHash": "sha256-qXFIqA6FCcx7XeDzw0ZNlkDT9UiCzrNDwK8RuU8RcHM=",
         "owner": "nixos",
         "repo": "nixpkgs",
-        "rev": "549bd84d6279f9852cae6225e372cc67fb91a4c1",
+        "rev": "f1e5c356f35d07e7b71a6b5e6c9338e0b029e0c0",
         "type": "github"
       },
       "original": {
         "owner": "nixos",
-        "ref": "nixos-unstable",
+        "ref": "nixos-26.05",
         "repo": "nixpkgs",
         "type": "github"
       }
@@ -182,6 +200,22 @@
     },
     "nixpkgs_2": {
       "locked": {
+        "lastModified": 1777954456,
+        "narHash": "sha256-hGdgeU2Nk87RAuZyYjyDjFL6LK7dAZN5RE9+hrDTkDU=",
+        "owner": "nixos",
+        "repo": "nixpkgs",
+        "rev": "549bd84d6279f9852cae6225e372cc67fb91a4c1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nixos",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "nixpkgs_3": {
+      "locked": {
         "lastModified": 1794042290,
         "narHash": "sha256-ziZn2PvCJE5JEEpqTdxXwJpPB+L3YqoCpTAMCzyaP3U=",
         "owner": "nixos",
@@ -202,8 +236,9 @@
         "disko": "disko",
         "home-manager": "home-manager_2",
         "home-manager-stable": "home-manager-stable",
+        "krait": "krait",
         "nix-darwin": "nix-darwin",
-        "nixpkgs": "nixpkgs",
+        "nixpkgs": "nixpkgs_2",
         "nixpkgs-stable": "nixpkgs-stable",
         "tseeley-site": "tseeley-site"
       }
@@ -225,7 +260,7 @@
     },
     "tseeley-site": {
       "inputs": {
-        "nixpkgs": "nixpkgs_2"
+        "nixpkgs": "nixpkgs_3"
       },
       "locked": {
         "lastModified": 1794504872,
