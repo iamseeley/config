@@ -1,10 +1,20 @@
-{ pkgs, ... }:
+{ pkgs, inputs, ... }:
 {
   imports = [
     ../../modules/darwin/defaults.nix
     ../../modules/darwin/yabai.nix
     ../../modules/darwin/speedlog.nix
+    inputs.krait.darwinModules.default
   ];
+
+  # pages and the api stay private; only hooks go through Tailscale Funnel
+  services.krait = {
+    enable = true;
+    hooks = "127.0.0.1:8080";
+    web = "127.0.0.1:8081";
+    webHosts = [ "ts.taila8d998.ts.net" ];
+    api = "127.0.0.1:8082";
+  };
   networking.hostName = "work-mac";
   # set when nix-darwin was first installed; never bump it
   system.stateVersion = 5;
