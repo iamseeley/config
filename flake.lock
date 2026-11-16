@@ -132,11 +132,11 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1794850022,
-        "narHash": "sha256-41ckG/cw2rtmwJZc3x5rR4jGPl2409rM+cWC985Lguo=",
+        "lastModified": 1794853824,
+        "narHash": "sha256-3ACRhY6bzmfSN4UgNru9Q6DgrmC3rWC7U3MQaPqdZhI=",
         "ref": "refs/heads/main",
-        "rev": "4a99dff4810244fbc5b6bc9fb5b86a392429a828",
-        "revCount": 58,
+        "rev": "be4692a5dbeeb7c2cb286da706dd96c95c16e932",
+        "revCount": 59,
         "type": "git",
         "url": "file:///Users/tseeley/Workspace/krait/krait"
       },
