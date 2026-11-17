@@ -22,6 +22,12 @@ in
           set -g @continuum-restore 'on'
         '';
       }
+      {
+        plugin = resurrect;
+        extraConfig = ''
+          set -g @resurrect-capture-pane-contents 'on'
+        '';
+      }
     ];
     extraConfig = ''
       bind | split-window -h -c "#{pane_current_path}"
