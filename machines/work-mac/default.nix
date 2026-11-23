@@ -24,6 +24,8 @@
   nixpkgs.config.allowUnfree = true;
   programs.fish.enable = true;
 
+  environment.systemPackages = [ pkgs.ladybird ];
+
   users.users.tseeley = {
     home = "/Users/tseeley";
     shell = pkgs.fish;
