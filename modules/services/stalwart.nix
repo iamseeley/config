@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -80,6 +81,6 @@
     };
   };
 
-  age.secrets.stalwart-admin.file = ../../secrets/stalwart-admin.age;
+  age.secrets.stalwart-admin.file = "${inputs.secrets}/stalwart-admin.age";
   services.stalwart.credentials.admin = config.age.secrets.stalwart-admin.path;
 }

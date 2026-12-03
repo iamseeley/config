@@ -8,6 +8,8 @@
         addKeysToAgent = "yes";
         extraOptions = lib.optionalAttrs pkgs.stdenv.isDarwin {
           UseKeychain = "yes";
+          # Apple's ssh lists ecdh-sha2-nistp256 first; prefer the PQ hybrid
+          KexAlgorithms = "^sntrup761x25519-sha512@openssh.com";
         };
       };
       "d2" = {

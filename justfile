@@ -19,7 +19,7 @@ update:
 
 # Re-encrypt secrets after changing keys in secrets.nix
 rekey:
-    agenix -r
+    cd ~/config-secrets && agenix -r -i ~/.config/age/tseeley.key
 
 # Publish the latest tseeley.com commit
 site:

@@ -32,6 +32,12 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
+    # private repo of agenix secrets, encrypted to post-quantum age keys
+    secrets = {
+      url = "git+ssh://git@github.com/iamseeley/secrets";
+      flake = false;
+    };
+
     # not following nixpkgs: the site pins the zola version it was written for
     tseeley-site.url = "github:iamseeley/tseeley.com";
 

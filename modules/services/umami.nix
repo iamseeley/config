@@ -1,8 +1,8 @@
-{ config, ... }:
+{ config, inputs, ... }:
 {
   imports = [ ./caddy.nix ];
 
-  age.secrets.umami-app-secret.file = ../../secrets/umami-app-secret.age;
+  age.secrets.umami-app-secret.file = "${inputs.secrets}/umami-app-secret.age";
 
   services.umami = {
     enable = true;
