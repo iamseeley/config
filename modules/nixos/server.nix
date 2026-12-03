@@ -26,6 +26,9 @@ in
     };
   };
 
+  # agenix decrypts with a post-quantum age key, not the ssh host key
+  age.identityPaths = [ "/etc/age/host.key" ];
+
   networking.firewall.enable = true;
   networking.firewall.trustedInterfaces = [ "tailscale0" ];
 

@@ -1,8 +1,8 @@
-{ config, ... }:
+{ config, inputs, ... }:
 {
   imports = [ ./caddy.nix ];
 
-  age.secrets.miniflux-admin.file = ../../secrets/miniflux-admin.age;
+  age.secrets.miniflux-admin.file = "${inputs.secrets}/miniflux-admin.age";
 
   services.miniflux = {
     enable = true;
