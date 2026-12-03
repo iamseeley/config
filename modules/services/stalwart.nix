@@ -12,6 +12,8 @@
     enable = true;
     settings = {
       server.hostname = "mail.seeley.me";
+      # an expression; without it the OAuth issuer and DAV/JMAP links carry ":443"
+      http.url = "'https://mail.seeley.me'";
       server.listener = {
         smtp = {
           bind = [ "[::]:25" ];
