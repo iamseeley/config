@@ -133,11 +133,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1796413491,
-        "narHash": "sha256-e9LijT864/GXe1jucXqaMSR54isDCvQEuBc+HhXfv3A=",
+        "lastModified": 1796415627,
+        "narHash": "sha256-SVGTzkm/USOoXudDsTlBbLKS+sew1nhrLttykzahWUg=",
         "ref": "refs/heads/main",
-        "rev": "291066c1592ef4a456cb4a073ecaebb6e3746ebc",
-        "revCount": 531,
+        "rev": "08aee8e7d1fadc0497b65814fbefd1b6ac6c67ee",
+        "revCount": 532,
         "type": "git",
         "url": "file:///Users/tseeley/Workspace/krait/krait"
       },
