@@ -10,28 +10,56 @@ vim.g.vimwiki_list = {
 }
 vim.g.vimwiki_global_ext = 0
 
+-- Render a template: {{key}} inline for strings; a line that is only {{key}} expands to a list
+local function render_template(path, vars)
+  path = vim.fn.expand(path)
+  if vim.fn.filereadable(path) == 0 then return nil end
+  local out = {}
+  for _, line in ipairs(vim.fn.readfile(path)) do
+    local key = line:match("^{{(%w+)}}$")
+    if key and type(vars[key]) == "table" then
+      vim.list_extend(out, vars[key])
+    else
+      line = line:gsub("{{(%w+)}}", function(k)
+        local v = vars[k]
+        return type(v) == "string" and v or ""
+      end)
+      table.insert(out, line)
+    end
+  end
+  return out
+end
+
+-- Pull today's +top3 tasks from taskwarrior
+local function top3_lines()
+  local out = vim.fn.system({ "task", "rc.verbose=nothing", "+top3", "status:pending", "export" })
+  if vim.v.shell_error ~= 0 then return { "- " } end
+  local ok, tasks = pcall(vim.json.decode, out)
+  if not ok or type(tasks) ~= "table" or #tasks == 0 then return { "- " } end
+  local lines = {}
+  for _, t in ipairs(tasks) do
+    table.insert(lines, "- " .. t.description)
+  end
+  return lines
+end
+
 local function open_daily_note()
   local date = os.date("%Y-%m-%d")
-  local daily_path = vim.fn.expand("~/wiki/notes/daily/" .. date .. ".md")
-  local index_path = vim.fn.expand("~/wiki/notes/daily/index.md")
+  local dir = vim.fn.expand("~/wiki/notes/daily")
+  local daily_path = dir .. "/" .. date .. ".md"
+  local index_path = dir .. "/index.md"
 
-  vim.fn.mkdir(vim.fn.expand("~/wiki/notes/daily"), "p")
-
+  vim.fn.mkdir(dir, "p")
   local file_exists = vim.fn.filereadable(daily_path) == 1
 
   if not file_exists then
-    local index_exists = vim.fn.filereadable(index_path) == 1
-    local lines = {}
+    local lines = vim.fn.filereadable(index_path) == 1
+      and vim.fn.readfile(index_path)
+      or { "# Daily Notes", "" }
 
-    if index_exists then
-      lines = vim.fn.readfile(index_path)
-    else
-      lines = {"# Daily Notes", ""}
-    end
-
-    local insert_pos = 2
+    local insert_pos = #lines + 1
     for i, line in ipairs(lines) do
-      if line:match("^- %[%[") then
+      if line:match("^%- %[%[") then
         insert_pos = i
         break
       end
@@ -41,48 +69,17 @@ local function open_daily_note()
     vim.fn.writefile(lines, index_path)
   end
 
-  vim.cmd("edit " .. daily_path)
+  vim.cmd("edit " .. vim.fn.fnameescape(daily_path))
 
   if not file_exists then
-    local yesterday = os.date("%Y-%m-%d", os.time() - 86400)
-    local yesterday_path = vim.fn.expand("~/wiki/notes/daily/" .. yesterday .. ".md")
-    local migrated_tasks = {}
-
-    if vim.fn.filereadable(yesterday_path) == 1 then
-      local yesterday_lines = vim.fn.readfile(yesterday_path)
-      for _, line in ipairs(yesterday_lines) do
-        if line:match("^%s*%- %[ %]") then
-          table.insert(migrated_tasks, line)
-        end
-      end
-    end
-
-    local template_content = {
-      "# " .. date,
-      "",
-      "**Date:** " .. os.date("%A, %B %d, %Y"),
-      "",
-      "## Tasks",
+    local vars = {
+      date = date,
+      longdate = os.date("%A, %B %d, %Y"),
+      top3 = top3_lines(),
     }
-
-    if #migrated_tasks > 0 then
-      for _, task in ipairs(migrated_tasks) do
-        table.insert(template_content, task)
-      end
-      table.insert(template_content, "")
-    else
-      table.insert(template_content, "- [ ] ")
-      table.insert(template_content, "")
-    end
-
-    table.insert(template_content, "## Notes")
-    table.insert(template_content, "")
-    table.insert(template_content, "")
-    table.insert(template_content, "## Log")
-    table.insert(template_content, "")
-    table.insert(template_content, "")
-
-    vim.api.nvim_buf_set_lines(0, 0, -1, false, template_content)
+    local content = render_template("~/wiki/templates/daily.md", vars)
+      or { "# " .. date, "", "## Top 3", "- ", "", "## Notes", "", "", "## Log", "", "" }
+    vim.api.nvim_buf_set_lines(0, 0, -1, false, content)
   end
 end
 
