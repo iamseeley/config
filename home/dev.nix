@@ -31,6 +31,11 @@ in
       doctl
       lazygit
       just
+      brotli
+      openssl
+      pkgconf
+      terminal-notifier
+      trivy
     ])
     ++ [
       inputs.agenix.packages.${pkgs.stdenv.hostPlatform.system}.default
