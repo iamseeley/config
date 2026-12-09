@@ -267,6 +267,14 @@ local function scorecard(s, monday)
     end
     score(prefix, n, c.tasks[prefix], tostring)
   end
+  -- days in the week that have an entry in <name>.json, e.g. anki
+  local day_targets = vim.tbl_keys(c.days or {})
+  table.sort(day_targets)
+  for _, name in ipairs(day_targets) do
+    local n = 0
+    for d in pairs(data(name)) do if in_range(d, monday, shift(monday, 6)) then n = n + 1 end end
+    score(name .. " days", n, c.days[name], tostring)
+  end
   local names = vim.tbl_keys(c.counts or {})
   table.sort(names)
   for _, name in ipairs(names) do
