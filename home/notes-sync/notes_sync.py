@@ -20,12 +20,16 @@ A source runs only if its table is present (and has no `enabled = false`):
   [sync.hledger]
   journal = "~/ledger.journal"              # optional, default $LEDGER_FILE
   accounts = ["assets:savings:emergency"]   # month-end balances to track
+  exclude = ["income:unrealized"]           # left out of income and savings
   [sync.git]
   authors = ["me@example.com"]              # optional, default each repo's user.email
   repos = { blog = "~/code/blog" }
   posts = { repo = "~/code/blog", dir = "content/posts" }
   [sync.gh]
   repos = ["owner/name"]
+  [sync.simplefin]                          # bank transactions, see simplefin_csv.py
+  import = true                             # add new ones from rules/simplefin/*.rules
+  days = 40                                 # how far back each fetch looks
   [sync.csv.books]                          # rows per day of any CSV
   path = "~/books.csv"
   date_column = "finished"
@@ -60,6 +64,8 @@ JSON schemas (dates are local YYYY-MM-DD; units are imperial):
   tasks.json             {"2026-12-07": {"done": 4, "highlight": {"study": 1},
                            "projects": {"study": 2},
                            "titles": ["fix the build", ...]}}
+  simplefin.json         SimpleFIN's /accounts response as is (accounts with
+                          balances and transactions); read by simplefin-csv
   counts.json            {"books": {"2026-11-17": 1}}   (rows per day,
                           one entry per [sync.csv.<name>])
   cycle.json             the [cycle] table as is, e.g. {"number": 1,
@@ -88,6 +94,7 @@ import csv
 import io
 import json
 import os
+import re
 import subprocess
 import sys
 import tomllib
@@ -302,6 +309,73 @@ def sync_task(cfg, data_dir):
     return f"{sum(d['done'] for d in days.values())} completed tasks"
 
 
+def simplefin_login():
+    import base64
+    import getpass
+
+    import requests
+
+    # the setup token is a base64 claim URL; claiming it returns the access URL once
+    token = getpass.getpass("SimpleFIN setup token: ").strip()
+    r = requests.post(base64.b64decode(token).decode(), timeout=30)
+    r.raise_for_status()
+    folder = STATE_DIR / "simplefin"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    folder.chmod(0o700)
+    fd = os.open(folder / "access_url", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.write(fd, r.text.strip().encode())
+    os.close(fd)
+    return folder
+
+
+def sync_simplefin(cfg, data_dir):
+    import requests
+
+    try:
+        url = (STATE_DIR / "simplefin" / "access_url").read_text().strip()
+    except FileNotFoundError:
+        raise RuntimeError("no access URL (run: notes-sync --login simplefin)")
+    start = datetime.now() - timedelta(days=cfg.get("days", 40))
+    r = requests.get(url.rstrip("/") + "/accounts",
+                     params={"start-date": int(start.timestamp())}, timeout=120)
+    r.raise_for_status()
+    body = r.json()
+    write_json(data_dir / "simplefin.json", body)
+    message = f"{len(body.get('accounts', []))} accounts"
+    if body.get("errors"):
+        message += "; " + "; ".join(map(str, body["errors"]))
+    if cfg.get("import"):
+        message += f", {import_by_code(cfg)} new transactions imported"
+    return message
+
+
+def import_by_code(cfg):
+    """Append transactions from rules/simplefin/*.rules whose code isn't in the
+    journal yet. hledger's own import dedups by date, which skips transactions
+    that post late with an earlier date; codes don't have that problem."""
+    ledger = Path(cfg.get("journal") or os.environ["LEDGER_FILE"]).expanduser()
+    seen = set(run("hledger", "-f", str(ledger), "codes").split())
+    added = 0
+    for rules in sorted((ledger.parent / "rules" / "simplefin").glob("*.rules")):
+        printed = run("hledger", "-f", str(rules), "print")
+        for block in printed.strip().split("\n\n"):
+            m = re.match(r"(\d{4})-\d\d-\d\d \(([^)]+)\)", block)
+            if not m or m.group(2) in seen:
+                continue
+            year = ledger.parent / f"{m.group(1)}.journal"
+            if not year.exists():
+                year.write_text(f"; {m.group(1)} transactions\n")
+                with open(ledger, "a") as f:
+                    f.write(f"include {m.group(1)}.journal\n")
+            with open(year, "a") as f:
+                f.write("\n" + block + "\n")
+            seen.add(m.group(2))
+            added += 1
+    if added:
+        run("hledger", "-f", str(ledger), "check")
+    return added
+
+
 def hledger_csv(journal, *args, period="-M"):
     out = run("hledger", "-f", journal, "balance", *args,
               period, "--layout", "tidy", "-O", "csv")
@@ -313,13 +387,14 @@ def sync_hledger(cfg, data_dir):
     if not journal:
         raise RuntimeError("no journal: set [hledger] journal or $LEDGER_FILE")
     journal = str(Path(journal).expanduser())
+    flow = ["^income", "^expenses", *[f"not:{a}" for a in cfg.get("exclude", [])]]
     months = {}
-    for row in hledger_csv(journal, "^income", "^expenses", "--depth", "1"):
+    for row in hledger_csv(journal, *flow, "--depth", "1"):
         # income is negative in double-entry; flip it so both are positive
         value = abs(float(row["value"] or 0))
         months.setdefault(row["period"], {"income": 0, "expenses": 0})[row["account"]] = value
     weeks = {}
-    for row in hledger_csv(journal, "^income", "^expenses", "--depth", "1", period="-W"):
+    for row in hledger_csv(journal, *flow, "--depth", "1", period="-W"):
         value = abs(float(row["value"] or 0))
         weeks.setdefault(row["start_date"], {"income": 0, "expenses": 0})[row["account"]] = value
     networth = {}
@@ -402,6 +477,7 @@ SOURCES = {
     "garmin": sync_garmin,
     "timew": sync_timew,
     "task": sync_task,
+    "simplefin": sync_simplefin,
     "hledger": sync_hledger,
     "git": sync_git,
     "gh": sync_gh,
@@ -413,7 +489,7 @@ SOURCES = {
 def main():
     p = argparse.ArgumentParser(prog="notes-sync", description="Pull personal data into ~/data for the wiki notes.")
     p.add_argument("--source", choices=SOURCES, help="sync only this source")
-    p.add_argument("--login", choices=["garmin"], help="interactive first login")
+    p.add_argument("--login", choices=["garmin", "simplefin"], help="interactive first login")
     p.add_argument("--config", default=CONFIG_PATH, help="config file")
     p.add_argument("--data-dir", help="override data_dir (for testing)")
     p.add_argument("--debug", action="store_true",
@@ -426,8 +502,11 @@ def main():
     if args.login:
         STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
         STATE_DIR.chmod(0o700)
-        garmin_client(login=True)
-        print(f"Logged in; tokens saved in {STATE_DIR / 'garmin'}")
+        if args.login == "garmin":
+            garmin_client(login=True)
+            print(f"Logged in; tokens saved in {STATE_DIR / 'garmin'}")
+        else:
+            print(f"Access URL saved in {simplefin_login()}")
         return 0
 
     config = load_config(args.config)
