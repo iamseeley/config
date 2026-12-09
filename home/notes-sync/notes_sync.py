@@ -37,6 +37,7 @@ A source runs only if its table is present (and has no `enabled = false`):
   suggest_after = 5                         # starts before suggesting a place
   [sync.cards]                              # CARD: q :: a #tag lines -> Anki
   deck = "Default"                          # through AnkiConnect, when Anki is open
+  paths = ["notes/daily/*.md"]              # files to scan, relative to wiki
   tags = ["src::notes"]
   [sync.anki]                               # review history, read-only
   collection = "~/Anki2/User 1/collection.anki2"
@@ -610,7 +611,9 @@ def sync_cards(cfg, data_dir):
     sent_path = data_dir / "cards_sent.json"
     sent = read_json(sent_path, {})
     todo = []
-    for path in sorted((wiki / "notes" / "daily").glob("????-??-??.md")):
+    paths = [p for pattern in cfg.get("paths", ["notes/daily/????-??-??.md"])
+             for p in sorted(wiki.glob(pattern))]
+    for path in paths:
         for line in path.read_text().splitlines():
             m = re.search(r"CARD:\s*(.+?)\s*::\s*(.+)$", line)
             if not m:
