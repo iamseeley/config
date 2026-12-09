@@ -6,5 +6,6 @@
     ./media.nix
     ./claude-code.nix
     ./mail.nix
+    ./notes-sync
   ];
 }
