@@ -304,7 +304,13 @@ local function auto_daily(date)
   end
   local tags = data("timew")[y]
   local tasks = data("tasks")[y]
+  local cal, events = data("calendar"), {}
+  for _, e in ipairs(cal[date] or {}) do
+    table.insert(events, (e.all_day and "all day" or e.start) .. " " .. e.title)
+  end
   return {
+    line("Today", #events > 0 and table.concat(events, " · ")
+      or next(cal) and "nothing scheduled" or nil),
     line("Sleep", gy.sleep_hours and (hm(gy.sleep_hours)
       .. (gy.sleep_score and (" · score " .. gy.sleep_score) or ""))),
     line("Resting HR", gy.resting_hr and (gy.resting_hr .. " bpm"

@@ -24,6 +24,7 @@ let
       hledger
       git
       gh
+      khal
       simplefin-csv
     ];
     text = ''exec python3 ${./notes_sync.py} "$@"'';

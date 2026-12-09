@@ -30,6 +30,8 @@ A source runs only if its table is present (and has no `enabled = false`):
   [sync.simplefin]                          # bank transactions, see simplefin_csv.py
   import = true                             # add new ones from rules/simplefin/*.rules
   days = 40                                 # how far back each fetch looks
+  [sync.calendar]                           # events from khal
+  days = 14
   [sync.csv.books]                          # rows per day of any CSV
   path = "~/books.csv"
   date_column = "finished"
@@ -66,6 +68,9 @@ JSON schemas (dates are local YYYY-MM-DD; units are imperial):
                            "titles": ["fix the build", ...]}}
   simplefin.json         SimpleFIN's /accounts response as is (accounts with
                           balances and transactions); read by simplefin-csv
+  calendar.json          {"2026-12-09": [{"title": "Dentist", "start": "15:00",
+                           "end": "16:00", "all_day": false, "location": "",
+                           "calendar": "personal"}]}   (today onward)
   counts.json            {"books": {"2026-11-17": 1}}   (rows per day,
                           one entry per [sync.csv.<name>])
   cycle.json             the [cycle] table as is, e.g. {"number": 1,
@@ -453,6 +458,24 @@ def sync_gh(cfg, data_dir):
     return ", ".join(f"{r} {n}" for r, n in today.items())
 
 
+def sync_calendar(cfg, data_dir):
+    # khal prints one JSON list per day, starting today
+    days = cfg.get("days", 14)
+    fields = ["title", "start-time", "end-time", "all-day", "location", "calendar"]
+    out = run("khal", "list", "--day-format", "", *[a for f in fields for a in ("--json", f)],
+              "today", f"{days}d")
+    events = {}
+    for i, line in enumerate(out.splitlines()):
+        day = (date.today() + timedelta(days=i)).isoformat()
+        for e in json.loads(line or "[]"):
+            events.setdefault(day, []).append({
+                "title": e["title"], "start": e["start-time"], "end": e["end-time"],
+                "all_day": e["all-day"] == "True", "location": e["location"],
+                "calendar": e["calendar"]})
+    write_json(data_dir / "calendar.json", events)
+    return f"{sum(map(len, events.values()))} events in the next {days} days"
+
+
 def sync_csv(cfg, data_dir):
     counts = {}
     for name, c in cfg.items():
@@ -481,6 +504,7 @@ SOURCES = {
     "hledger": sync_hledger,
     "git": sync_git,
     "gh": sync_gh,
+    "calendar": sync_calendar,
     "csv": sync_csv,
     "cycle": sync_cycle,
 }
