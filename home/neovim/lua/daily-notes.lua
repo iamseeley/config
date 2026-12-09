@@ -15,14 +15,42 @@ local wiki = vim.fn.expand(vim.g.notes_wiki_dir or "~/wiki")
 local data_dir = vim.fn.expand(vim.g.notes_data_dir or "~/data")
 local DASH = "—"
 
--- Render a template: {{key}} inline for strings; a line that is only {{key}} expands to a list
+-- +next tasks as "- " lines, optionally within a taskwarrior context ("work", "off")
+local function next_lines(context)
+  local cmd = { "task", "rc.verbose=nothing", "+next", "status:pending" }
+  if context then
+    -- export ignores contexts, so apply the context's read filter directly
+    local filter = vim.trim(vim.fn.system({ "task", "_get", "rc.context." .. context .. ".read" }))
+    if filter ~= "" then
+      table.insert(cmd, "(")
+      vim.list_extend(cmd, vim.split(filter, "%s+"))
+      table.insert(cmd, ")")
+    end
+  end
+  table.insert(cmd, "export")
+  local out = vim.fn.system(cmd)
+  if vim.v.shell_error ~= 0 then return { "- " } end
+  local ok, tasks = pcall(vim.json.decode, out)
+  if not ok or type(tasks) ~= "table" or #tasks == 0 then return { "- " } end
+  local lines = {}
+  for _, t in ipairs(tasks) do
+    table.insert(lines, "- " .. t.description)
+  end
+  return lines
+end
+
+-- Render a template: {{key}} inline for strings; a line that is only {{key}} expands to a
+-- list; a line that is only {{next:<context>}} lists +next tasks in that context
 local function render_template(path, vars)
   path = vim.fn.expand(path)
   if vim.fn.filereadable(path) == 0 then return nil end
   local out = {}
   for _, line in ipairs(vim.fn.readfile(path)) do
     local key = line:match("^{{(%w+)}}$")
-    if key and type(vars[key]) == "table" then
+    local context = line:match("^{{next:(%w+)}}$")
+    if context then
+      vim.list_extend(out, next_lines(context))
+    elseif key and type(vars[key]) == "table" then
       vim.list_extend(out, vars[key])
     else
       line = line:gsub("{{(%w+)}}", function(k)
@@ -35,18 +63,8 @@ local function render_template(path, vars)
   return out
 end
 
--- Pull the +next tasks (the daily top 3) from taskwarrior
-local function top3_lines()
-  local out = vim.fn.system({ "task", "rc.verbose=nothing", "+next", "status:pending", "export" })
-  if vim.v.shell_error ~= 0 then return { "- " } end
-  local ok, tasks = pcall(vim.json.decode, out)
-  if not ok or type(tasks) ~= "table" or #tasks == 0 then return { "- " } end
-  local lines = {}
-  for _, t in ipairs(tasks) do
-    table.insert(lines, "- " .. t.description)
-  end
-  return lines
-end
+-- All +next tasks, for templates that use {{top3}}
+local function top3_lines() return next_lines(nil) end
 
 -- ~/data/*.json is written by notes-sync (schemas in notes_sync.py); each file
 -- is decoded once and re-read only when it changes on disk
