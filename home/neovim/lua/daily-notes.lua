@@ -307,6 +307,126 @@ local function money_lines(s)
   }
 end
 
+-- People, places and media come from wiki.json (notes-sync's wiki source)
+local function ename(key, e) return e.name or e.title or key:match("[^/]+$") end
+local function stars(r) return tonumber(r) and (" " .. string.rep("★", tonumber(r))) or "" end
+local function count_in(dates, from, to)
+  local n = 0
+  for _, d in ipairs(dates or {}) do if in_range(d, from, to) then n = n + 1 end end
+  return n
+end
+
+-- Birthdays in the week from `date`, and people past their contact_every
+local function people_due(date)
+  local w = data("wiki")
+  if not w.people then return nil, nil end
+  local bdays, overdue = {}, {}
+  for key, p in pairs(w.people) do
+    local md = type(p.birthday) == "string" and p.birthday:match("^%d+%-(%d%d%-%d%d)")
+    for i = 0, 7 do
+      local d = shift(date, i)
+      if md and d:sub(6) == md then
+        local when = i == 0 and "today" or i == 1 and "tomorrow" or os.date("%b %d", to_time(d)) .. " (in " .. i .. " days)"
+        table.insert(bdays, { i, ename(key, p) .. " " .. when })
+        break
+      end
+    end
+    local every, last = tonumber(p.contact_every), p.met
+    for _, d in ipairs(p.linked or {}) do
+      if d <= date and (not last or d > last) then last = d end
+    end
+    if every and type(last) == "string" then
+      local since = math.floor((to_time(date) - to_time(last)) / 86400 + 0.5)
+      if since >= every then table.insert(overdue, { since / every, ename(key, p) .. " (" .. since .. "d, every " .. every .. ")" }) end
+    end
+  end
+  local function join(list, max)
+    table.sort(list, function(a, b) return a[1] < b[1] end)
+    local out = {}
+    for i, x in ipairs(list) do if i <= max then table.insert(out, x[2]) end end
+    return #out > 0 and table.concat(out, " · ") or "none"
+  end
+  -- most overdue first
+  for _, o in ipairs(overdue) do o[1] = -o[1] end
+  return join(bdays, 10), join(overdue, 5)
+end
+
+-- People, places and media lines for a weekly, monthly or yearly note
+local function entity_lines(kind, from, to)
+  local w = data("wiki")
+  if not w.people then return {} end
+  local lines = {}
+  local function add(label, value) table.insert(lines, line(label, value)) end
+  local function ranked_names(group, field_sets, max)
+    local counts, names = {}, {}
+    for key, e in pairs(w[group] or {}) do
+      local days = {}
+      for _, field in ipairs(field_sets) do
+        for _, d in ipairs(e[field] or {}) do if in_range(d, from, to) then days[d] = true end end
+      end
+      local n = vim.tbl_count(days)
+      if n > 0 then counts[ename(key, e)] = n; table.insert(names, ename(key, e)) end
+    end
+    table.sort(names, function(a, b) return counts[a] > counts[b] or (counts[a] == counts[b] and a < b) end)
+    local out = {}
+    for i, n in ipairs(names) do if i <= max then table.insert(out, n .. (counts[n] > 1 and (" ×" .. counts[n]) or "")) end end
+    return #names, #out > 0 and table.concat(out, " · ") or "none"
+  end
+
+  local seen, people = ranked_names("people", { "linked" }, kind == "yearly" and 8 or 6)
+  add("People", kind == "yearly" and (seen .. " seen · " .. people) or people)
+  local _, places = ranked_names("places", { "linked", "visits" }, 6)
+  add("Places", places)
+
+  local finished, sources, by_type = {}, {}, {}
+  for key, m in pairs(w.media or {}) do
+    if m.status == "done" and type(m.finished) == "string" and in_range(m.finished, from, to) then
+      table.insert(finished, { m.finished, ename(key, m) .. stars(m.rating), m })
+      sources[m.source or "?"] = (sources[m.source or "?"] or 0) + 1
+      by_type[m.type or "?"] = (by_type[m.type or "?"] or 0) + 1
+    end
+  end
+  table.sort(finished, function(a, b) return a[1] < b[1] end)
+  local titles = {}
+  for _, f in ipairs(finished) do table.insert(titles, f[2]) end
+  if kind == "yearly" then
+    add("Media finished", #finished > 0 and (#finished .. " · " .. ranked(by_type, tostring)) or "none")
+    local top = {}
+    for _, f in ipairs(finished) do if tonumber(f[3].rating) == 5 then table.insert(top, ename("", f[3])) end end
+    add("Top rated", #top > 0 and table.concat(top, " · ") or "none")
+    local trips = {}
+    for key, p in pairs(w.places or {}) do
+      if p.type == "trip" and type(p.start) == "string" and in_range(p.start, from, to) then table.insert(trips, ename(key, p)) end
+    end
+    table.sort(trips)
+    add("Trips", #trips > 0 and table.concat(trips, " · ") or "none")
+  else
+    add("Media finished", #titles > 0 and table.concat(titles, " · ") or "none")
+  end
+  if #finished > 0 then
+    local chosen = sources.chosen or 0
+    add("Media source", ranked(sources, tostring) .. " (" .. math.floor(chosen / #finished * 100 + 0.5) .. "% chosen)")
+  end
+
+  if kind == "weekly" then
+    local _, overdue = people_due(to < os.date("%Y-%m-%d") and to or os.date("%Y-%m-%d"))
+    add("Reach out", overdue)
+  end
+  if kind == "monthly" then
+    local new = {}
+    for key, p in pairs(w.places or {}) do
+      local first = p.first_visit
+      for _, f in ipairs({ "linked", "visits" }) do
+        if p[f] and p[f][1] and (not first or p[f][1] < first) then first = p[f][1] end
+      end
+      if type(first) == "string" and in_range(first, from, to) then table.insert(new, ename(key, p)) end
+    end
+    table.sort(new)
+    add("New places", #new > 0 and table.concat(new, " · ") or "none")
+  end
+  return lines
+end
+
 -- Daily note dated `date` covers yesterday; weight prefers this morning's weigh-in
 local function auto_daily(date)
   local y = shift(date, -1)
@@ -329,9 +449,12 @@ local function auto_daily(date)
   for _, e in ipairs(cal[date] or {}) do
     table.insert(events, (e.all_day and "all day" or e.start) .. " " .. e.title)
   end
+  local bdays, overdue = people_due(date)
   return {
     line("Today", #events > 0 and table.concat(events, " · ")
       or next(cal) and "nothing scheduled" or nil),
+    line("Birthdays", bdays),
+    line("Reach out", overdue),
     line("Sleep", gy.sleep_hours and (hm(gy.sleep_hours)
       .. (gy.sleep_score and (" · score " .. gy.sleep_score) or ""))),
     line("Resting HR", gy.resting_hr and (gy.resting_hr .. " bpm"
@@ -373,6 +496,7 @@ local function auto_period(kind, from, to)
     add("Commits", commits)
     local money_ = money_lines(s)
     vim.list_extend(lines, { money_[1], money_[3] })
+    vim.list_extend(lines, entity_lines(kind, from, to))
     return lines
   end
 
@@ -403,6 +527,7 @@ local function auto_period(kind, from, to)
       .. " (in " .. money(s.week.income) .. ", out " .. money(s.week.expenses) .. ")"))
   end
   if kind == "monthly" then vim.list_extend(lines, money_lines(s)) end
+  vim.list_extend(lines, entity_lines(kind, from, to))
   return lines
 end
 
@@ -540,26 +665,18 @@ local function add_to_index(kind, name)
   vim.fn.writefile(lines, index_path)
 end
 
-local function open_note(kind)
-  local name = os.date(KINDS[kind].fmt)
+-- Writes notes/<kind>/<name>.md from its template if it doesn't exist yet
+local function create_note(kind, name)
   local dir = wiki .. "/notes/" .. kind
   local path = dir .. "/" .. name .. ".md"
+  if vim.fn.filereadable(path) == 1 then return path, false end
   vim.fn.mkdir(dir, "p")
-  local exists = vim.fn.filereadable(path) == 1
-  if not exists then add_to_index(kind, name) end
-
-  vim.cmd("edit " .. vim.fn.fnameescape(path))
-  if kind == "daily" then finalize_recent() end
-  if exists then
-    refresh_buffer(0) -- covers a buffer that was already loaded
-    return
-  end
-
+  add_to_index(kind, name)
   local from, to = period(kind, name)
   local vars = {
     date = name,
     title = name,
-    longdate = os.date("%A, %B %d, %Y"),
+    longdate = os.date("%A, %B %d, %Y", to_time(from)),
     period = os.date("%b %d", to_time(from)) .. " – " .. os.date("%b %d, %Y", to_time(to)),
     top3 = kind == "daily" and top3_lines() or nil,
     auto = auto_lines(kind, name),
@@ -567,9 +684,15 @@ local function open_note(kind)
   local content = render_template(wiki .. "/templates/" .. kind .. ".md", vars)
     or vim.list_extend({ "# " .. name, "", "## Auto", "<!-- auto:start -->" },
       vim.list_extend(vars.auto, { "<!-- auto:end -->", "" }))
-  vim.api.nvim_buf_set_lines(0, 0, -1, false, content)
-  -- save right away so the note exists whenever its index entry does
-  vim.cmd("silent write")
+  vim.fn.writefile(content, path)
+  return path, true
+end
+
+local function open_note(kind)
+  local path, created = create_note(kind, os.date(KINDS[kind].fmt))
+  vim.cmd("edit " .. vim.fn.fnameescape(path))
+  if kind == "daily" then finalize_recent() end
+  if not created then refresh_buffer(0) end -- covers a buffer that was already loaded
 end
 
 vim.api.nvim_create_user_command("NotesRefreshAuto", function(opts)
@@ -591,6 +714,183 @@ vim.api.nvim_create_autocmd("BufReadPost", {
   pattern = wiki .. "/notes/*/*.md",
   callback = function(ev) refresh_buffer(ev.buf) end,
 })
+
+---------------------------------------------------------------------------
+-- Quick capture: link people, places and media into today's Log. Entity notes
+-- are people/<slug>.md, places/<slug>.md and media/<type>s/<slug>.md with YAML
+-- frontmatter; templates live in ~/wiki/templates.
+---------------------------------------------------------------------------
+
+local function slugify(text)
+  return (text:lower():gsub("[^%w]+", "-"):gsub("^%-+", ""):gsub("%-+$", ""))
+end
+
+-- Frontmatter as raw "key: value" strings; nested YAML is left alone
+local function frontmatter(lines)
+  local fm, last = {}, nil
+  if lines[1] ~= "---" then return fm, nil end
+  for i = 2, #lines do
+    if lines[i] == "---" then last = i break end
+    local k, v = lines[i]:match("^([%w_]+):%s*(.-)%s*$")
+    if k then fm[k] = { value = v, line = i } end
+  end
+  return fm, last
+end
+
+-- Sets frontmatter keys in place (adding missing ones); never touches the body
+local function set_frontmatter(path, updates)
+  local lines = vim.fn.readfile(path)
+  local fm, last = frontmatter(lines)
+  if not last then return end
+  for k, v in pairs(updates) do
+    if fm[k] then
+      lines[fm[k].line] = k .. ": " .. v
+    else
+      table.insert(lines, last, k .. ": " .. v)
+      last = last + 1
+    end
+  end
+  vim.fn.writefile(lines, path)
+  local buf = vim.fn.bufnr(path)
+  if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) and not vim.bo[buf].modified then
+    vim.api.nvim_buf_call(buf, function() vim.cmd("silent edit!") end)
+  end
+end
+
+-- Creates <dir>/<slug>.md from a template unless it exists; returns its path
+local function create_entity(dir, slug, template, vars)
+  local path = wiki .. "/" .. dir .. "/" .. slug .. ".md"
+  if vim.fn.filereadable(path) == 0 then
+    vim.fn.mkdir(wiki .. "/" .. dir, "p")
+    vim.fn.writefile(render_template(wiki .. "/templates/" .. template .. ".md", vars)
+      or { "# " .. (vars.name or vars.title) }, path)
+  end
+  return path
+end
+
+-- Notes in a folder as {display, slug}, named by their frontmatter
+local function entities(dir)
+  local items = {}
+  for _, path in ipairs(vim.fn.glob(wiki .. "/" .. dir .. "/*.md", false, true)) do
+    local slug = vim.fn.fnamemodify(path, ":t:r")
+    if slug ~= "index" then
+      local fm = frontmatter(vim.fn.readfile(path, "", 20))
+      local name = (fm.name or fm.title or {}).value
+      table.insert(items, { display = (name and name ~= "") and name or slug, slug = slug })
+    end
+  end
+  table.sort(items, function(a, b) return a.display:lower() < b.display:lower() end)
+  return items
+end
+
+-- Fuzzy-pick an item, or type a name that isn't there; Telescope when available
+local function pick(title, items, on_done)
+  local ok, pickers = pcall(require, "telescope.pickers")
+  if not ok then
+    table.insert(items, { display = "+ new…" })
+    return vim.ui.select(items, { prompt = title, format_item = function(i) return i.display end },
+      function(item)
+        if not item then return end
+        if item.slug then return on_done(item, nil) end
+        vim.ui.input({ prompt = "Name: " }, function(name)
+          if name and name ~= "" then on_done(nil, name) end
+        end)
+      end)
+  end
+  local finders, conf = require("telescope.finders"), require("telescope.config").values
+  local actions, state = require("telescope.actions"), require("telescope.actions.state")
+  pickers.new({}, {
+    prompt_title = title .. " (Enter on no match creates it)",
+    finder = finders.new_table({ results = items, entry_maker = function(i)
+      return { value = i, display = i.display, ordinal = i.display }
+    end }),
+    sorter = conf.generic_sorter({}),
+    attach_mappings = function(bufnr)
+      actions.select_default:replace(function()
+        local entry, typed = state.get_selected_entry(), state.get_current_line()
+        actions.close(bufnr)
+        if entry then on_done(entry.value, nil) elseif typed ~= "" then on_done(nil, typed) end
+      end)
+      return true
+    end,
+  }):find()
+end
+
+-- Appends a line to today's daily note (creating it), at the end of the Log
+local function append_log(text)
+  local path = create_note("daily", os.date("%Y-%m-%d"))
+  local entry = "- " .. os.date("%H:%M") .. " " .. text
+  local buf = vim.fn.bufnr(path)
+  if buf ~= -1 and vim.api.nvim_buf_is_loaded(buf) then
+    local lines = vim.api.nvim_buf_get_lines(buf, 0, -1, false)
+    local n = #lines
+    while n > 0 and lines[n] == "" do n = n - 1 end
+    vim.api.nvim_buf_set_lines(buf, n, -1, false, { entry })
+    if vim.api.nvim_get_current_buf() == buf then
+      vim.api.nvim_win_set_cursor(0, { n + 1, #entry })
+    end
+    return
+  end
+  local lines = vim.fn.readfile(path)
+  while #lines > 0 and lines[#lines] == "" do table.remove(lines) end
+  table.insert(lines, entry)
+  vim.fn.writefile(lines, path)
+end
+
+-- <leader>np / <leader>nP: log a person or place, then keep typing what happened
+local function log_entity(dir, template, noun)
+  pick("Log " .. noun, entities(dir), function(item, typed)
+    local slug = item and item.slug or slugify(typed)
+    if not item then create_entity(dir, slug, template, { name = typed, date = os.date("%Y-%m-%d") }) end
+    append_log("[[" .. dir .. "/" .. slug .. "]] ")
+    if vim.api.nvim_buf_get_name(0):match("/notes/daily/") then vim.cmd("startinsert!") end
+  end)
+end
+
+local MEDIA = { "book", "film", "show", "paper", "podcast", "course" }
+local STATUS = { done = "finished", active = "started", queue = "queued", dropped = "dropped" }
+
+-- <leader>nl: log media; creates or updates its note and adds a Log line
+local function log_media()
+  vim.ui.select(MEDIA, { prompt = "Type" }, function(kind)
+    if not kind then return end
+    local dir = "media/" .. kind .. "s"
+    pick("Log " .. kind, entities(dir), function(item, typed)
+      local slug = item and item.slug or slugify(typed)
+      vim.ui.select({ "done", "active", "queue", "dropped" }, { prompt = "Status" }, function(status)
+        if not status then return end
+        local today = os.date("%Y-%m-%d")
+        local function finish(rating, source)
+          local path = create_entity(dir, slug, "media", {
+            title = typed or item.display, type = kind, status = status, source = source,
+          })
+          local updates = { status = status }
+          if status == "active" then updates.started = today end
+          if status == "done" or status == "dropped" then updates.finished = today end
+          if rating and rating ~= "" then updates.rating = rating end
+          if source then updates.source = source end
+          set_frontmatter(path, updates)
+          local stars = rating and tonumber(rating) and (" " .. string.rep("★", tonumber(rating))) or ""
+          append_log(STATUS[status] .. " [[" .. dir .. "/" .. slug .. "]]" .. stars)
+        end
+        local function ask_source(rating)
+          if item then return finish(rating, nil) end -- keep the source it was added with
+          vim.ui.select({ "chosen", "recommended", "algorithm" }, { prompt = "Source" },
+            function(source) finish(rating, source) end)
+        end
+        if status == "done" then
+          vim.ui.input({ prompt = "Rating 1-5 (blank to skip): " }, ask_source)
+        else
+          ask_source(nil)
+        end
+      end)
+    end)
+  end)
+end
+
+vim.keymap.set('n', '<leader>nl', log_media, { desc = 'Log media' })
+vim.keymap.set('n', '<leader>np', function() log_entity("people", "person", "person") end, { desc = 'Log person' })
+vim.keymap.set('n', '<leader>nP', function() log_entity("places", "place", "place") end, { desc = 'Log place' })
 
 for key, kind in pairs({ d = "daily", w = "weekly", m = "monthly", y = "yearly" }) do
   vim.keymap.set('n', '<leader>n' .. key, function() open_note(kind) end, { desc = 'Current ' .. kind .. ' note' })

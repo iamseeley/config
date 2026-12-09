@@ -18,7 +18,10 @@ let
   notes-sync = pkgs.writeShellApplication {
     name = "notes-sync";
     runtimeInputs = with pkgs; [
-      (python3.withPackages (ps: [ ps.garminconnect ]))
+      (python3.withPackages (ps: [
+        ps.garminconnect
+        ps.pyyaml
+      ]))
       taskwarrior3
       timewarrior
       hledger
