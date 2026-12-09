@@ -1,0 +1,464 @@
+"""notes-sync: pull personal data into ~/data/*.json for the wiki notes.
+
+Each source is independent: it runs in its own try/except, writes its own
+files atomically, and reports to ~/data/last_sync.json and ~/data/sync.log.
+Neovim only ever reads these files.
+
+Config: the [sync] part of ~/wiki/wiki.toml (or --config / $NOTES_SYNC_CONFIG).
+It lives in the wiki, not the flake, because it is personal and changes often.
+A source runs only if its table is present (and has no `enabled = false`):
+
+  [sync]
+  data_dir = "~/data"                       # optional, this is the default
+  [sync.garmin]
+  keep_days = 400                           # optional, this is the default
+  [sync.timew]
+  goal_tags = ["deep", "admin"]             # count only these; default: the
+                                            # values of [goals], else all tags
+  [sync.task]
+  highlight = ["study"]                     # extra per-day counts for these projects
+  [sync.hledger]
+  journal = "~/ledger.journal"              # optional, default $LEDGER_FILE
+  accounts = ["assets:savings:emergency"]   # month-end balances to track
+  [sync.git]
+  authors = ["me@example.com"]              # optional, default each repo's user.email
+  repos = { blog = "~/code/blog" }
+  posts = { repo = "~/code/blog", dir = "content/posts" }
+  [sync.gh]
+  repos = ["owner/name"]
+  [sync.csv.books]                          # rows per day of any CSV
+  path = "~/books.csv"
+  date_column = "finished"
+
+  [cycle]                                   # current 12-week cycle, copied to
+  number = 1                                # ~/data/cycle.json for the scorecard
+  start = 2026-12-09
+  weeks = 12
+  hours = { deep = 6 }                      # weekly hours target per goal
+  tasks = { study = 3 }                     # weekly completed tasks per project
+  counts = { books = 1 }                    # weekly rows from [sync.csv.<name>]
+  activities.sessions = { count = 3, exclude = ["walking"] }  # weekly Garmin
+  activities.swims = { count = 1, types = ["lap_swimming"] }   # activities
+
+JSON schemas (dates are local YYYY-MM-DD; units are imperial):
+
+  garmin_daily.json      {"2026-12-07": {"sleep_hours": 7.4, "sleep_score": 81,
+                           "resting_hr": 52, "hrv_status": "BALANCED", "hrv_avg": 55,
+                           "steps": 10234, "body_battery_high": 90,
+                           "body_battery_low": 20, "weight_lb": 170.2}}
+                         (any field may be missing; the day holds the night that
+                          ended that morning, which is how Garmin dates sleep)
+  garmin_activities.json [{"id": 123, "date": "2026-12-07", "start": "2026-12-07 18:02",
+                           "type": "running", "name": "Morning Run",
+                           "duration_min": 30.0, "distance_mi": 3.1,
+                           "elevation_ft": 0, "avg_hr": 120, "calories": 450,
+                           "lat": 40.1, "lon": -75.2}]          (oldest first)
+  timew.json             {"2026-12-07": {"deep": 2.5, "admin": 1.0}}
+                         (hours per tag, only goal_tags when set, so the
+                          description/project tags the taskwarrior hook adds
+                          are ignored; an interval with two tags counts for both)
+  tasks.json             {"2026-12-07": {"done": 4, "highlight": {"study": 1},
+                           "projects": {"study": 2},
+                           "titles": ["fix the build", ...]}}
+  counts.json            {"books": {"2026-11-17": 1}}   (rows per day,
+                          one entry per [sync.csv.<name>])
+  cycle.json             the [cycle] table as is, e.g. {"number": 1,
+                           "start": "2026-12-09", "weeks": 12,
+                           "hours": {"deep": 6}, "tasks": {...}}
+  hledger.json           {"months": {"2026-11": {"income": 5000, "expenses": 800}},
+                          "weeks": {"2026-11-30": {"income": 0, "expenses": 120}},
+                          "balances": {"2026-11": {"assets:savings:emergency": 1500}},
+                          "networth": {"2026-11": 25000}}
+                         (weeks keyed by their Monday; balances and net worth
+                          (assets + liabilities) are month-end)
+  git.json               {"2026-12-07": {"blog": 5}}   (your commits per repo)
+  posts.json             [{"date": "2026-12-07", "path": "content/posts/x.md"}]
+  gh_stars.json          {"2026-12-07": {"owner/name": 42}}  (one snapshot per day)
+  last_sync.json         {"garmin": {"ok": true, "at": "2026-12-08T04:30:12",
+                           "message": "41 days, 3 activities"}}
+
+Usage:
+  notes-sync                    sync every enabled source
+  notes-sync --source garmin    sync one source (works even if disabled)
+  notes-sync --login garmin     one-time interactive Garmin login
+"""
+
+import argparse
+import csv
+import io
+import json
+import os
+import subprocess
+import sys
+import tomllib
+import traceback
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+
+CONFIG_PATH = Path(os.environ.get("NOTES_SYNC_CONFIG", "~/wiki/wiki.toml")).expanduser()
+STATE_DIR = Path("~/.local/share/notes-sync").expanduser()
+
+KG_TO_LB = 2.20462
+M_TO_MI = 1 / 1609.344
+M_TO_FT = 3.28084
+
+
+def load_config(path):
+    try:
+        full = tomllib.loads(Path(path).expanduser().read_text())
+    except FileNotFoundError:
+        return {}
+    config = full.get("sync", {})
+    # timew hours default to the goals the taskwarrior hook tags with
+    timew = config.get("timew")
+    if timew is not None and "goal_tags" not in timew and full.get("goals"):
+        timew["goal_tags"] = sorted(set(full["goals"].values()))
+    if "cycle" in full:
+        config["cycle"] = full["cycle"]
+    return config
+
+
+def read_json(path, default):
+    try:
+        return json.loads(path.read_text())
+    except (FileNotFoundError, json.JSONDecodeError):
+        return default
+
+
+def write_json(path, data):
+    """Write via a temp file and rename, so Neovim never sees a half file."""
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, indent=1, sort_keys=True, default=str) + "\n")
+    tmp.replace(path)
+
+
+def run(*cmd, cwd=None):
+    # stdin closed: a tool that wants to ask something fails instead of hanging
+    return subprocess.run(cmd, cwd=cwd, check=True, capture_output=True, text=True,
+                          stdin=subprocess.DEVNULL).stdout
+
+
+def days_ago(n):
+    return date.today() - timedelta(days=n)
+
+
+def local_day(utc_stamp):
+    """Taskwarrior/timewarrior stamp 20261207T150000Z -> local datetime."""
+    dt = datetime.strptime(utc_stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=timezone.utc)
+    return dt.astimezone()
+
+
+def garmin_client(login=False):
+    from garminconnect import Garmin
+
+    tokens = STATE_DIR / "garmin"
+    if login:
+        import getpass
+
+        email = input("Garmin email: ").strip()
+        password = getpass.getpass("Garmin password: ")
+        # the length only, so a stray pasted space or newline shows up
+        print(f"(read {len(password)} characters)")
+        client = Garmin(email, password, prompt_mfa=lambda: input("MFA code: "))
+    else:
+        client = Garmin()
+    try:
+        client.login(tokenstore=str(tokens))
+    except Exception as e:
+        if login:
+            raise
+        raise RuntimeError(f"{e} (run: notes-sync --login garmin)") from e
+    return client, tokens
+
+
+def sync_garmin(cfg, data_dir):
+    keep = cfg.get("keep_days", 400)
+    client, tokens = garmin_client()
+    daily_path = data_dir / "garmin_daily.json"
+    acts_path = data_dir / "garmin_activities.json"
+    daily = read_json(daily_path, {})
+
+    # Incremental: refetch the last 3 days (Garmin revises them), else backfill.
+    start = days_ago(keep)
+    if daily:
+        start = max(start, date.fromisoformat(max(daily)) - timedelta(days=3))
+    end = date.today()
+
+    day = start
+    while day <= end:
+        d = day.isoformat()
+        row = daily.get(d, {})
+        sleep = (client.get_sleep_data(d) or {}).get("dailySleepDTO") or {}
+        if sleep.get("sleepTimeSeconds"):
+            row["sleep_hours"] = round(sleep["sleepTimeSeconds"] / 3600, 2)
+        score = ((sleep.get("sleepScores") or {}).get("overall") or {}).get("value")
+        if score is not None:
+            row["sleep_score"] = score
+        summary = client.get_user_summary(d) or {}
+        for src, dst in [
+            ("restingHeartRate", "resting_hr"),
+            ("totalSteps", "steps"),
+            ("bodyBatteryHighestValue", "body_battery_high"),
+            ("bodyBatteryLowestValue", "body_battery_low"),
+        ]:
+            if summary.get(src) is not None:
+                row[dst] = summary[src]
+        hrv = ((client.get_hrv_data(d) or {}).get("hrvSummary")) or {}
+        if hrv.get("status"):
+            row["hrv_status"] = hrv["status"]
+        if hrv.get("lastNightAvg") is not None:
+            row["hrv_avg"] = hrv["lastNightAvg"]
+        if row:
+            daily[d] = row
+        day += timedelta(days=1)
+
+    # Weight comes as one range call; Garmin reports grams.
+    body = client.get_body_composition(start.isoformat(), end.isoformat()) or {}
+    for w in body.get("dateWeightList") or []:
+        if w.get("weight") and w.get("calendarDate"):
+            daily.setdefault(w["calendarDate"], {})["weight_lb"] = round(
+                w["weight"] / 1000 * KG_TO_LB, 1
+            )
+
+    # Activities: replace everything from `start` on, keep older ones.
+    acts = [a for a in read_json(acts_path, []) if a["date"] < start.isoformat()]
+    new = client.get_activities_by_date(start.isoformat(), end.isoformat(), sortorder="asc")
+    for a in new or []:
+        stamp = a.get("startTimeLocal", "")
+        acts.append(
+            {
+                "id": a.get("activityId"),
+                "date": stamp[:10],
+                "start": stamp[:16],
+                "type": (a.get("activityType") or {}).get("typeKey", "other"),
+                "name": a.get("activityName"),
+                "duration_min": round((a.get("duration") or 0) / 60, 1),
+                "distance_mi": round((a.get("distance") or 0) * M_TO_MI, 2),
+                "elevation_ft": round((a.get("elevationGain") or 0) * M_TO_FT),
+                "avg_hr": a.get("averageHR"),
+                "calories": a.get("calories"),
+                "lat": a.get("startLatitude"),
+                "lon": a.get("startLongitude"),
+            }
+        )
+
+    cutoff = days_ago(keep).isoformat()
+    daily = {d: v for d, v in daily.items() if d >= cutoff}
+    acts = sorted((a for a in acts if a["date"] >= cutoff), key=lambda a: a["start"])
+    write_json(daily_path, daily)
+    write_json(acts_path, acts)
+    client.client.dump(str(tokens))
+    return f"{(end - start).days + 1} days refreshed, {len(new or [])} activities"
+
+
+def sync_timew(cfg, data_dir):
+    # timew offers to create its database interactively; never do that here
+    db = os.environ.get("TIMEWARRIORDB")
+    candidates = [db] if db else ["~/.timewarrior", "~/.local/share/timewarrior"]
+    if not any(Path(c).expanduser().is_dir() for c in candidates):
+        raise RuntimeError("no timewarrior database yet (run timew once to create it)")
+    since = days_ago(cfg.get("keep_days", 400)).isoformat()
+    goals = set(cfg.get("goal_tags", []))
+    intervals = json.loads(run("timew", "export", "from", since) or "[]")
+    hours = {}
+    now = datetime.now().astimezone()
+    for iv in intervals:
+        start = local_day(iv["start"])
+        end = local_day(iv["end"]) if "end" in iv else now
+        tags = [t for t in iv.get("tags", []) if not goals or t in goals]
+        if not tags:
+            continue
+        # Split intervals that cross midnight so each day gets its share.
+        while start < end:
+            midnight = (start + timedelta(days=1)).replace(hour=0, minute=0, second=0)
+            chunk_end = min(end, midnight)
+            day = hours.setdefault(start.date().isoformat(), {})
+            for tag in tags:
+                day[tag] = day.get(tag, 0) + (chunk_end - start).total_seconds() / 3600
+            start = chunk_end
+    hours = {d: {t: round(h, 2) for t, h in tags.items()} for d, tags in hours.items()}
+    write_json(data_dir / "timew.json", hours)
+    return f"{len(intervals)} intervals over {len(hours)} days"
+
+
+def sync_task(cfg, data_dir):
+    since = days_ago(cfg.get("keep_days", 400)).isoformat()
+    highlight = cfg.get("highlight", [])
+    out = run("task", "rc.verbose=nothing", "rc.json.array=on",
+              "status:completed", f"end.after:{since}", "export")
+    days = {}
+    for t in json.loads(out or "[]"):
+        d = local_day(t["end"]).date().isoformat()
+        day = days.setdefault(d, {"done": 0, "highlight": {}, "projects": {}, "titles": []})
+        day["done"] += 1
+        project = t.get("project", "")
+        if project:
+            day["projects"][project] = day["projects"].get(project, 0) + 1
+        for h in highlight:
+            if project == h or project.startswith(h + "."):
+                day["highlight"][h] = day["highlight"].get(h, 0) + 1
+        day["titles"].append(t["description"])
+    write_json(data_dir / "tasks.json", days)
+    return f"{sum(d['done'] for d in days.values())} completed tasks"
+
+
+def hledger_csv(journal, *args, period="-M"):
+    out = run("hledger", "-f", journal, "balance", *args,
+              period, "--layout", "tidy", "-O", "csv")
+    return list(csv.DictReader(io.StringIO(out)))
+
+
+def sync_hledger(cfg, data_dir):
+    journal = cfg.get("journal") or os.environ.get("LEDGER_FILE")
+    if not journal:
+        raise RuntimeError("no journal: set [hledger] journal or $LEDGER_FILE")
+    journal = str(Path(journal).expanduser())
+    months = {}
+    for row in hledger_csv(journal, "^income", "^expenses", "--depth", "1"):
+        # income is negative in double-entry; flip it so both are positive
+        value = abs(float(row["value"] or 0))
+        months.setdefault(row["period"], {"income": 0, "expenses": 0})[row["account"]] = value
+    weeks = {}
+    for row in hledger_csv(journal, "^income", "^expenses", "--depth", "1", period="-W"):
+        value = abs(float(row["value"] or 0))
+        weeks.setdefault(row["start_date"], {"income": 0, "expenses": 0})[row["account"]] = value
+    networth = {}
+    for row in hledger_csv(journal, "^assets", "^liabilities", "--depth", "1", "-H"):
+        networth[row["period"]] = networth.get(row["period"], 0) + float(row["value"] or 0)
+    balances = {}
+    accounts = cfg.get("accounts", [])
+    if accounts:
+        for row in hledger_csv(journal, *[f"^{a}$" for a in accounts], "-H"):
+            balances.setdefault(row["period"], {})[row["account"]] = float(row["value"] or 0)
+    write_json(data_dir / "hledger.json",
+               {"months": months, "weeks": weeks, "balances": balances, "networth": networth})
+    return f"{len(months)} months"
+
+
+def sync_git(cfg, data_dir):
+    since = days_ago(cfg.get("keep_days", 400)).isoformat()
+    days = {}
+    for name, path in cfg.get("repos", {}).items():
+        path = Path(path).expanduser()
+        # several --author flags match any of them
+        authors = cfg.get("authors") or [run("git", "config", "user.email", cwd=path).strip()]
+        out = run("git", "log", "--all", f"--since={since}",
+                  *[f"--author={a}" for a in authors],
+                  "--format=%ad", "--date=short", cwd=path)
+        for d in out.split():
+            row = days.setdefault(d, {})
+            row[name] = row.get(name, 0) + 1
+    write_json(data_dir / "git.json", days)
+
+    posts = []
+    if cfg.get("posts"):
+        repo = Path(cfg["posts"]["repo"]).expanduser()
+        # A post is "published" the day its file was first added.
+        out = run("git", "log", "--diff-filter=A", "--format=@%ad", "--date=short",
+                  "--name-only", "--", cfg["posts"]["dir"], cwd=repo)
+        d = None
+        for line in out.splitlines():
+            if line.startswith("@"):
+                d = line[1:]
+            elif line.strip() and not Path(line).name.startswith("_"):
+                posts.append({"date": d, "path": line})
+        posts.sort(key=lambda p: p["date"])
+        write_json(data_dir / "posts.json", posts)
+    return f"{sum(sum(r.values()) for r in days.values())} commits, {len(posts)} posts"
+
+
+def sync_gh(cfg, data_dir):
+    path = data_dir / "gh_stars.json"
+    stars = read_json(path, {})
+    today = {}
+    for repo in cfg.get("repos", []):
+        today[repo] = int(run("gh", "api", f"repos/{repo}", "--jq", ".stargazers_count"))
+    stars[date.today().isoformat()] = today
+    write_json(path, stars)
+    return ", ".join(f"{r} {n}" for r, n in today.items())
+
+
+def sync_csv(cfg, data_dir):
+    counts = {}
+    for name, c in cfg.items():
+        if not isinstance(c, dict):  # skip `enabled = ...`
+            continue
+        day = counts.setdefault(name, {})
+        with open(Path(c["path"]).expanduser(), newline="") as f:
+            for row in csv.DictReader(f):
+                d = (row.get(c["date_column"]) or "").strip()[:10]
+                if d:
+                    day[d] = day.get(d, 0) + 1
+    write_json(data_dir / "counts.json", counts)
+    return ", ".join(f"{n} {sum(d.values())}" for n, d in counts.items())
+
+
+def sync_cycle(cfg, data_dir):
+    write_json(data_dir / "cycle.json", cfg)
+    return f"cycle {cfg.get('number', '?')} from {cfg.get('start')}"
+
+
+SOURCES = {
+    "garmin": sync_garmin,
+    "timew": sync_timew,
+    "task": sync_task,
+    "hledger": sync_hledger,
+    "git": sync_git,
+    "gh": sync_gh,
+    "csv": sync_csv,
+    "cycle": sync_cycle,
+}
+
+
+def main():
+    p = argparse.ArgumentParser(prog="notes-sync", description="Pull personal data into ~/data for the wiki notes.")
+    p.add_argument("--source", choices=SOURCES, help="sync only this source")
+    p.add_argument("--login", choices=["garmin"], help="interactive first login")
+    p.add_argument("--config", default=CONFIG_PATH, help="config file")
+    p.add_argument("--data-dir", help="override data_dir (for testing)")
+    p.add_argument("--debug", action="store_true",
+                   help="show the Garmin library's log (no passwords or tokens)")
+    args = p.parse_args()
+    if args.debug:
+        import logging
+        logging.basicConfig(level=logging.DEBUG, format="%(name)s: %(message)s")
+
+    if args.login:
+        STATE_DIR.mkdir(mode=0o700, parents=True, exist_ok=True)
+        STATE_DIR.chmod(0o700)
+        garmin_client(login=True)
+        print(f"Logged in; tokens saved in {STATE_DIR / 'garmin'}")
+        return 0
+
+    config = load_config(args.config)
+    data_dir = Path(args.data_dir or config.get("data_dir", "~/data")).expanduser()
+    data_dir.mkdir(parents=True, exist_ok=True)
+    status_path = data_dir / "last_sync.json"
+    status = read_json(status_path, {})
+
+    if not config:
+        print(f"no [sync] config in {args.config}; nothing to sync")
+    names = [args.source] if args.source else [
+        n for n in SOURCES if n in config and config[n].get("enabled", True)
+    ]
+    failed = False
+    with open(data_dir / "sync.log", "a") as log:
+        for name in names:
+            at = datetime.now().isoformat(timespec="seconds")
+            try:
+                message = SOURCES[name](config.get(name, {}), data_dir)
+                status[name] = {"ok": True, "at": at, "message": message}
+                log.write(f"{at} {name}: ok, {message}\n")
+            except Exception as e:
+                failed = True
+                message = str(e).strip().splitlines()[-1] if str(e).strip() else repr(e)
+                status[name] = {"ok": False, "at": at, "message": message}
+                log.write(f"{at} {name}: FAILED {message}\n{traceback.format_exc()}")
+            print(f"{name}: {'ok' if status[name]['ok'] else 'FAILED'}, {status[name]['message']}")
+            log.flush()
+    write_json(status_path, status)
+    return 1 if failed else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

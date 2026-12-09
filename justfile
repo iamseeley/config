@@ -42,3 +42,7 @@ _dnscontrol command:
 site:
     nix flake update tseeley-site
     just deploy apps
+
+# Rebuild and activate this Mac
+switch:
+    sudo darwin-rebuild switch --flake .#work-mac
