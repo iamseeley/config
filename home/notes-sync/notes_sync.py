@@ -35,6 +35,9 @@ A source runs only if its table is present (and has no `enabled = false`):
   radius_km = 2                             # visits within this of a place
                                             # (a place's own radius_km wins)
   suggest_after = 5                         # starts before suggesting a place
+  [sync.cards]                              # CARD: q :: a #tag lines -> Anki
+  deck = "Default"                          # through AnkiConnect, when Anki is open
+  tags = ["src::notes"]
   [sync.anki]                               # review history, read-only
   collection = "~/Anki2/User 1/collection.anki2"
   [sync.calendar]                           # events from khal
@@ -48,6 +51,7 @@ A source runs only if its table is present (and has no `enabled = false`):
   start = 2026-12-09
   weeks = 12
   hours = { deep = 6 }                      # weekly hours target per goal
+  days = { anki = 5 }                       # days per week with data in <name>.json
   tasks = { study = 3 }                     # weekly completed tasks per project
   counts = { books = 1 }                    # weekly rows from [sync.csv.<name>]
   activities.sessions = { count = 3, exclude = ["walking"] }  # weekly Garmin
@@ -595,6 +599,60 @@ def sync_wiki(cfg, data_dir):
             f"{len(out['place_suggestions'])} place suggestions")
 
 
+def sync_cards(cfg, data_dir):
+    import hashlib
+    import urllib.error
+    import urllib.request
+
+    # "CARD: question :: answer #tag #tag" lines in daily notes become notes in
+    # Anki through AnkiConnect; sent ones are remembered here, notes stay as is
+    wiki = Path(cfg.get("wiki", "~/wiki")).expanduser()
+    sent_path = data_dir / "cards_sent.json"
+    sent = read_json(sent_path, {})
+    todo = []
+    for path in sorted((wiki / "notes" / "daily").glob("????-??-??.md")):
+        for line in path.read_text().splitlines():
+            m = re.search(r"CARD:\s*(.+?)\s*::\s*(.+)$", line)
+            if not m:
+                continue
+            answer, tags = m.group(2), []
+            while (t := re.search(r"\s+#([\w:-]+)$", answer)):
+                tags.insert(0, t.group(1))
+                answer = answer[:t.start()]
+            key = hashlib.sha1(f"{m.group(1)}::{answer}".encode()).hexdigest()[:12]
+            if key not in sent:
+                todo.append((key, path.stem, m.group(1), answer, tags))
+    if not todo:
+        return "no new cards"
+
+    def ankiconnect(action, **params):
+        body = json.dumps({"action": action, "version": 6, "params": params}).encode()
+        reply = json.load(urllib.request.urlopen("http://localhost:8765", body, timeout=5))
+        if reply["error"]:
+            raise RuntimeError(reply["error"])
+        return reply["result"]
+
+    try:
+        ankiconnect("version")
+    except (urllib.error.URLError, OSError):
+        return f"{len(todo)} cards waiting; Anki isn't open"
+    added = 0
+    for key, day, front, back, tags in todo:
+        try:
+            ankiconnect("addNote", note={
+                "deckName": cfg.get("deck", "Default"), "modelName": cfg.get("note_type", "Basic"),
+                "fields": {"Front": front, "Back": back},
+                "tags": tags + cfg.get("tags", []) + [f"from::{day}"]})
+            sent[key] = day
+            added += 1
+        except RuntimeError as e:
+            if "duplicate" not in str(e):
+                raise
+            sent[key] = day  # already in Anki
+    write_json(sent_path, sent)
+    return f"{added} cards added"
+
+
 def sync_csv(cfg, data_dir):
     counts = {}
     for name, c in cfg.items():
@@ -626,6 +684,7 @@ SOURCES = {
     "calendar": sync_calendar,
     "anki": sync_anki,
     "wiki": sync_wiki,
+    "cards": sync_cards,
     "csv": sync_csv,
     "cycle": sync_cycle,
 }
