@@ -43,6 +43,7 @@
     "/Applications/Google Chrome Canary.app"
     "/Applications/Firefox.app"
     "/Users/tseeley/Applications/Home Manager Apps/Thunderbird.app"
+    "/Users/tseeley/Applications/Home Manager Apps/Anki.app"
   ];
   homebrew = {
     enable = true;
@@ -56,7 +57,6 @@
       "1password-cli"
       "alacritty"
       "alt-tab"
-      "anki"
       "cursor"
       "docker-desktop"
       "firefox"

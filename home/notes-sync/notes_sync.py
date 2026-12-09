@@ -30,6 +30,8 @@ A source runs only if its table is present (and has no `enabled = false`):
   [sync.simplefin]                          # bank transactions, see simplefin_csv.py
   import = true                             # add new ones from rules/simplefin/*.rules
   days = 40                                 # how far back each fetch looks
+  [sync.anki]                               # review history, read-only
+  collection = "~/Anki2/User 1/collection.anki2"
   [sync.calendar]                           # events from khal
   days = 14
   [sync.csv.books]                          # rows per day of any CSV
@@ -71,6 +73,7 @@ JSON schemas (dates are local YYYY-MM-DD; units are imperial):
   calendar.json          {"2026-12-09": [{"title": "Dentist", "start": "15:00",
                            "end": "16:00", "all_day": false, "location": "",
                            "calendar": "personal"}]}   (today onward)
+  anki.json              {"2026-12-09": {"reviews": 120, "new": 10, "minutes": 18.5}}
   counts.json            {"books": {"2026-11-17": 1}}   (rows per day,
                           one entry per [sync.csv.<name>])
   cycle.json             the [cycle] table as is, e.g. {"number": 1,
@@ -476,6 +479,37 @@ def sync_calendar(cfg, data_dir):
     return f"{sum(map(len, events.values()))} events in the next {days} days"
 
 
+def sync_anki(cfg, data_dir):
+    import sqlite3
+
+    import shutil
+    import tempfile
+
+    # read a copy: SQLite can't open Anki's WAL database read-only once Anki
+    # has closed, and a copy never touches the real one. revlog ids are
+    # millisecond timestamps, time is milliseconds spent on the card
+    path = Path(cfg["collection"]).expanduser()
+    tmp = Path(tempfile.mkdtemp())
+    for suffix in ("", "-wal"):
+        if Path(f"{path}{suffix}").exists():
+            shutil.copy(f"{path}{suffix}", tmp / f"collection.anki2{suffix}")
+    con = sqlite3.connect(tmp / "collection.anki2")
+    since = int(datetime.combine(days_ago(cfg.get("keep_days", 400)), datetime.min.time()).timestamp() * 1000)
+    days = {}
+    # type 4 and 5 are reschedules and manual changes, not reviews
+    for rid, ms, kind in con.execute("select id, time, type from revlog where id > ? and type < 4", (since,)):
+        d = datetime.fromtimestamp(rid / 1000).date().isoformat()
+        day = days.setdefault(d, {"reviews": 0, "new": 0, "minutes": 0.0})
+        day["reviews"] += 1
+        day["new"] += kind == 0
+        day["minutes"] += ms / 60000
+    con.close()
+    shutil.rmtree(tmp)
+    days = {d: {**v, "minutes": round(v["minutes"], 1)} for d, v in days.items()}
+    write_json(data_dir / "anki.json", days)
+    return f"{sum(v['reviews'] for v in days.values())} reviews over {len(days)} days"
+
+
 def sync_csv(cfg, data_dir):
     counts = {}
     for name, c in cfg.items():
@@ -505,6 +539,7 @@ SOURCES = {
     "git": sync_git,
     "gh": sync_gh,
     "calendar": sync_calendar,
+    "anki": sync_anki,
     "csv": sync_csv,
     "cycle": sync_cycle,
 }

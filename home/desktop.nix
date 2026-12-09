@@ -8,5 +8,6 @@
     ./mail.nix
     ./notes-sync
     ./calendar.nix
+    ./anki.nix
   ];
 }
