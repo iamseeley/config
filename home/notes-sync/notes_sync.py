@@ -30,6 +30,11 @@ A source runs only if its table is present (and has no `enabled = false`):
   [sync.simplefin]                          # bank transactions, see simplefin_csv.py
   import = true                             # add new ones from rules/simplefin/*.rules
   days = 40                                 # how far back each fetch looks
+  [sync.wiki]                               # people, places, media notes
+  path = "~/wiki"                           # links from daily notes, Garmin
+  radius_km = 2                             # visits within this of a place
+                                            # (a place's own radius_km wins)
+  suggest_after = 5                         # starts before suggesting a place
   [sync.anki]                               # review history, read-only
   collection = "~/Anki2/User 1/collection.anki2"
   [sync.calendar]                           # events from khal
@@ -74,6 +79,11 @@ JSON schemas (dates are local YYYY-MM-DD; units are imperial):
                            "end": "16:00", "all_day": false, "location": "",
                            "calendar": "personal"}]}   (today onward)
   anki.json              {"2026-12-09": {"reviews": 120, "new": 10, "minutes": 18.5}}
+  wiki.json              {"people": {"people/jane": {...frontmatter, "linked": [dates]}},
+                          "places": {"places/gym": {..., "linked": [...], "visits": [...]}},
+                          "media": {"media/books/x": {..., "linked": [...]}},
+                          "place_suggestions": [{"lat", "lon", "count", "last", "types"}]}
+                         (linked = daily notes that link it; visits = Garmin starts nearby)
   counts.json            {"books": {"2026-11-17": 1}}   (rows per day,
                           one entry per [sync.csv.<name>])
   cycle.json             the [cycle] table as is, e.g. {"number": 1,
@@ -510,6 +520,81 @@ def sync_anki(cfg, data_dir):
     return f"{sum(v['reviews'] for v in days.values())} reviews over {len(days)} days"
 
 
+def km(lat1, lon1, lat2, lon2):
+    from math import asin, cos, radians, sin, sqrt
+
+    a = sin(radians(lat2 - lat1) / 2) ** 2 + cos(radians(lat1)) * cos(radians(lat2)) * sin(radians(lon2 - lon1) / 2) ** 2
+    return 12742 * asin(sqrt(a))
+
+
+def sync_wiki(cfg, data_dir):
+    import collections
+
+    import yaml
+
+    wiki = Path(cfg.get("path", "~/wiki")).expanduser()
+    radius = cfg.get("radius_km", 2)
+
+    def notes(pattern):
+        for path in sorted(wiki.glob(pattern)):
+            if path.name == "index.md":
+                continue
+            text, fm = path.read_text(), {}
+            if text.startswith("---\n"):
+                try:
+                    fm = yaml.safe_load(text[4:text.find("\n---", 4)]) or {}
+                except yaml.YAMLError:
+                    pass
+            # dates become strings so the JSON stays plain
+            yield path.relative_to(wiki).with_suffix("").as_posix(), {
+                k: v.isoformat() if hasattr(v, "isoformat") else v for k, v in fm.items()}
+
+    out = {kind: dict(notes(pattern)) for kind, pattern in
+           (("people", "people/*.md"), ("places", "places/*.md"), ("media", "media/*/*.md"))}
+
+    # every daily note that links an entity counts as seeing it that day
+    links = collections.defaultdict(set)
+    for path in (wiki / "notes" / "daily").glob("????-??-??.md"):
+        for target in re.findall(r"\[\[((?:people|places|media)/[^\]|#]+)", path.read_text()):
+            links[target.strip()].add(path.stem)
+    for kind in out:
+        for key, e in out[kind].items():
+            e["linked"] = sorted(links.get(key, ()))
+
+    # an activity that starts near a place's location is a visit; frequent
+    # starts near no place become suggestions
+    # a place's own radius_km wins, e.g. 0.3 for a gym in town
+    located = {k: (*e["location"], e.get("radius_km") or radius) for k, e in out["places"].items()
+               if isinstance(e.get("location"), list) and len(e["location"]) == 2}
+    visits, clusters = collections.defaultdict(set), []
+    for a in read_json(data_dir / "garmin_activities.json", []):
+        if a.get("lat") is None:
+            continue
+        hits = [k for k, (lat, lon, r) in located.items() if km(a["lat"], a["lon"], lat, lon) <= r]
+        for k in hits:
+            visits[k].add(a["date"])
+        if hits:
+            continue
+        for c in clusters:
+            if km(a["lat"], a["lon"], c["lat"], c["lon"]) <= radius:
+                c["count"] += 1
+                c["last"] = max(c["last"], a["date"])
+                c["types"][a["type"]] += 1
+                break
+        else:
+            clusters.append({"lat": a["lat"], "lon": a["lon"], "count": 1, "last": a["date"],
+                             "types": collections.Counter({a["type"]: 1})})
+    for k, e in out["places"].items():
+        e["visits"] = sorted(visits.get(k, ()))
+    out["place_suggestions"] = sorted(
+        ({**c, "lat": round(c["lat"], 4), "lon": round(c["lon"], 4), "types": dict(c["types"])}
+         for c in clusters if c["count"] >= cfg.get("suggest_after", 5)),
+        key=lambda c: -c["count"])
+    write_json(data_dir / "wiki.json", out)
+    return (f"{len(out['people'])} people, {len(out['places'])} places, {len(out['media'])} media, "
+            f"{len(out['place_suggestions'])} place suggestions")
+
+
 def sync_csv(cfg, data_dir):
     counts = {}
     for name, c in cfg.items():
@@ -540,6 +625,7 @@ SOURCES = {
     "gh": sync_gh,
     "calendar": sync_calendar,
     "anki": sync_anki,
+    "wiki": sync_wiki,
     "csv": sync_csv,
     "cycle": sync_cycle,
 }
