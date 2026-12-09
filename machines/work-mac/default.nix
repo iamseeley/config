@@ -34,6 +34,16 @@
     ../../home/dev.nix
     ../../home/desktop.nix
   ];
+  # real copies instead of symlinks, so the Dock and Spotlight keep finding Nix apps after updates
+  home-manager.users.tseeley.targets.darwin = {
+    linkApps.enable = false;
+    copyApps.enable = true;
+  };
+  system.defaults.dock.persistent-apps = [
+    "/Applications/Google Chrome Canary.app"
+    "/Applications/Firefox.app"
+    "/Users/tseeley/Applications/Home Manager Apps/Thunderbird.app"
+  ];
   homebrew = {
     enable = true;
     onActivation = {
@@ -70,14 +80,6 @@
       "zoom"
       "sublime-text"
       "wacom-tablet"
-    ];
-    brews = [
-      "binaryen"
-      "brotli"
-      "openssl@3"
-      "pkgconf"
-      "terminal-notifier"
-      "trivy"
     ];
   };
 }
