@@ -7,6 +7,13 @@
 let
   home = config.home.homeDirectory;
 
+  # rules files pipe SimpleFIN data through this, so it's needed on PATH too
+  simplefin-csv = pkgs.writeShellApplication {
+    name = "simplefin-csv";
+    runtimeInputs = [ pkgs.python3 ];
+    text = ''exec python3 ${./simplefin_csv.py} "$@"'';
+  };
+
   # its tools are on PATH so it runs the same under launchd's bare environment
   notes-sync = pkgs.writeShellApplication {
     name = "notes-sync";
@@ -17,13 +24,17 @@ let
       hledger
       git
       gh
+      simplefin-csv
     ];
     text = ''exec python3 ${./notes_sync.py} "$@"'';
   };
 in
 {
   # what to sync is personal, so it's configured in ~/wiki/wiki.toml, not here
-  home.packages = [ notes-sync ];
+  home.packages = [
+    notes-sync
+    simplefin-csv
+  ];
 
   launchd.agents.notes-sync = {
     enable = true;
