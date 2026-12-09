@@ -38,6 +38,10 @@ A source runs only if its table is present (and has no `enabled = false`):
   [sync.cards]                              # CARD: q :: a #tag lines -> Anki
   deck = "Default"                          # through AnkiConnect, when Anki is open
   paths = ["notes/daily/*.md"]              # files to scan, relative to wiki
+  [sync.cards.forms.WORD]                   # "WORD: a | b | c #tag" lines
+  note_type = "Word"                        # Anki note type to create
+  fields = ["Term", "Meaning", "Example"]   # filled in order
+  card_decks = { Reverse = "Default::Rev" } # move some card types elsewhere
   tags = ["src::notes"]
   [sync.anki]                               # review history, read-only
   collection = "~/Anki2/User 1/collection.anki2"
@@ -605,26 +609,32 @@ def sync_cards(cfg, data_dir):
     import urllib.error
     import urllib.request
 
-    # "CARD: question :: answer #tag #tag" lines in daily notes become notes in
-    # Anki through AnkiConnect; sent ones are remembered here, notes stay as is
+    # "CARD: question :: answer #tag" lines become Basic notes; [sync.cards.forms.NAME]
+    # adds "NAME: field | field | ... #tag" lines for other note types. They go
+    # to Anki through AnkiConnect; sent ones are remembered here, notes stay as is
+    forms = {"CARD": {"note_type": cfg.get("note_type", "Basic"), "fields": ["Front", "Back"], "sep": "::"}}
+    forms.update(cfg.get("forms", {}))
+    line_re = re.compile(rf"\b({'|'.join(map(re.escape, forms))}):\s*(.+)$")
     wiki = Path(cfg.get("wiki", "~/wiki")).expanduser()
     sent_path = data_dir / "cards_sent.json"
     sent = read_json(sent_path, {})
     todo = []
-    paths = [p for pattern in cfg.get("paths", ["notes/daily/????-??-??.md"])
-             for p in sorted(wiki.glob(pattern))]
-    for path in paths:
-        for line in path.read_text().splitlines():
-            m = re.search(r"CARD:\s*(.+?)\s*::\s*(.+)$", line)
-            if not m:
-                continue
-            answer, tags = m.group(2), []
-            while (t := re.search(r"\s+#([\w:-]+)$", answer)):
-                tags.insert(0, t.group(1))
-                answer = answer[:t.start()]
-            key = hashlib.sha1(f"{m.group(1)}::{answer}".encode()).hexdigest()[:12]
-            if key not in sent:
-                todo.append((key, path.stem, m.group(1), answer, tags))
+    for pattern in cfg.get("paths", ["notes/daily/????-??-??.md"]):
+        for path in sorted(wiki.glob(pattern)):
+            for line in path.read_text().splitlines():
+                m = line_re.search(line)
+                if not m:
+                    continue
+                form, body, tags = forms[m.group(1)], m.group(2), []
+                while (t := re.search(r"\s+#([\w:-]+)$", body)):
+                    tags.insert(0, t.group(1))
+                    body = body[:t.start()]
+                values = [v.strip() for v in body.split(form.get("sep", "|"))]
+                if len(values) < 2 or not values[0]:
+                    continue
+                key = hashlib.sha1(f"{m.group(1)}:{body}".encode()).hexdigest()[:12]
+                if key not in sent:
+                    todo.append((key, path.stem, form, dict(zip(form["fields"], values)), tags))
     if not todo:
         return "no new cards"
 
@@ -640,12 +650,16 @@ def sync_cards(cfg, data_dir):
     except (urllib.error.URLError, OSError):
         return f"{len(todo)} cards waiting; Anki isn't open"
     added = 0
-    for key, day, front, back, tags in todo:
+    for key, day, form, fields, tags in todo:
         try:
-            ankiconnect("addNote", note={
-                "deckName": cfg.get("deck", "Default"), "modelName": cfg.get("note_type", "Basic"),
-                "fields": {"Front": front, "Back": back},
-                "tags": tags + cfg.get("tags", []) + [f"from::{day}"]})
+            note = ankiconnect("addNote", note={
+                "deckName": form.get("deck", cfg.get("deck", "Default")), "modelName": form["note_type"],
+                "fields": fields, "tags": tags + form.get("tags", cfg.get("tags", [])) + [f"from::{day}"]})
+            # some card types belong in another deck, e.g. re-solve cards
+            for template, deck in form.get("card_decks", {}).items():
+                cards = ankiconnect("findCards", query=f'nid:{note} "card:{template}"')
+                if cards:
+                    ankiconnect("changeDeck", cards=cards, deck=deck)
             sent[key] = day
             added += 1
         except RuntimeError as e:
