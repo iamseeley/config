@@ -1,4 +1,4 @@
-{ inputs, ... }:
+{ inputs, lib, ... }:
 let
   # addresses and the Fastmail login live in the private secrets repo
   me = import "${inputs.secrets}/mail.nix";
@@ -16,6 +16,28 @@ in
       ;
     imap.authentication = "xoauth2";
     smtp.authentication = "xoauth2";
+    thunderbird.enable = true;
+  };
+
+  accounts.calendar.accounts = lib.mapAttrs (_: cal: {
+    primary = cal.primary or false;
+    remote = {
+      type = "caldav";
+      inherit (cal) url;
+      inherit (me) userName;
+    };
+    thunderbird = {
+      enable = true;
+      inherit (cal) color;
+    };
+  }) me.calendars;
+
+  accounts.contact.accounts.Fastmail = {
+    remote = {
+      type = "carddav";
+      url = "https://carddav.fastmail.com/dav/addressbooks/user/${me.userName}/Default/";
+      inherit (me) userName;
+    };
     thunderbird.enable = true;
   };
 
