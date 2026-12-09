@@ -16,7 +16,7 @@
 
     settings = {
       user.name = "Thomas Seeley";
-      user.email = "seeleypersonal@gmail.com";
+      user.email = "104278845+iamseeley@users.noreply.github.com";
 
       alias = {
         st = "status";
