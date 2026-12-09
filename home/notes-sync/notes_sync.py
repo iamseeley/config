@@ -47,6 +47,7 @@ A source runs only if its table is present (and has no `enabled = false`):
   collection = "~/Anki2/User 1/collection.anki2"
   [sync.calendar]                           # events from khal
   days = 14
+  exclude = ["Blocks"]                      # calendars to leave out
   [sync.csv.books]                          # rows per day of any CSV
   path = "~/books.csv"
   date_column = "finished"
@@ -486,10 +487,13 @@ def sync_calendar(cfg, data_dir):
     fields = ["title", "start-time", "end-time", "all-day", "location", "calendar"]
     out = run("khal", "list", "--day-format", "", *[a for f in fields for a in ("--json", f)],
               "today", f"{days}d")
+    skip = set(cfg.get("exclude", []))  # e.g. a calendar of planned time blocks
     events = {}
     for i, line in enumerate(out.splitlines()):
         day = (date.today() + timedelta(days=i)).isoformat()
         for e in json.loads(line or "[]"):
+            if e["calendar"] in skip:
+                continue
             events.setdefault(day, []).append({
                 "title": e["title"], "start": e["start-time"], "end": e["end-time"],
                 "all_day": e["all-day"] == "True", "location": e["location"],
