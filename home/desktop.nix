@@ -5,5 +5,6 @@
     ./hledger.nix
     ./media.nix
     ./claude-code.nix
+    ./mail.nix
   ];
 }

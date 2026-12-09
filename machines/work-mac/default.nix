@@ -66,7 +66,6 @@
       "spotify"
       "syncthing-app"
       "tailscale-app"
-      "thunderbird"
       "zed"
       "zoom"
       "sublime-text"
