@@ -152,6 +152,19 @@ local function summarize(from, to)
     end
   end
 
+  local anki = data("anki")
+  if next(anki) then
+    s.anki = { reviews = 0, new = 0, minutes = 0, days = 0 }
+    for d, v in pairs(anki) do
+      if in_range(d, from, to) and v.reviews > 0 then
+        s.anki.reviews = s.anki.reviews + v.reviews
+        s.anki.new = s.anki.new + (v.new or 0)
+        s.anki.minutes = s.anki.minutes + (v.minutes or 0)
+        s.anki.days = s.anki.days + 1
+      end
+    end
+  end
+
   s.counts = {}
   for name, days in pairs(data("counts")) do
     for d, n in pairs(days) do
@@ -275,6 +288,14 @@ local function scorecard(s, monday)
     c.weeks or 12, table.concat(parts, " · "), met, total)
 end
 
+local function anki_line(s)
+  local a = s.anki
+  if not a then return nil end
+  if a.reviews == 0 then return "no reviews" end
+  return commas(a.reviews) .. " reviews on " .. a.days .. (a.days == 1 and " day" or " days")
+    .. " (" .. commas(a.new) .. " new) · " .. hm(a.minutes / 60)
+end
+
 local function line(label, value) return "- " .. label .. ": " .. (value or DASH) end
 
 local function money_lines(s)
@@ -322,6 +343,12 @@ local function auto_daily(date)
     line("Activities", #acts > 0 and table.concat(acts, "; ") or nil),
     line("Time", tags and ranked(tags, function(h) return f1(h) .. "h" end)),
     line("Tasks done", tasks and (tasks.done .. with_highlight(tasks.highlight))),
+    line("Anki", next(data("anki")) and (function()
+      local a = data("anki")[y]
+      if not a then return "no reviews" end
+      return a.reviews .. " reviews" .. (a.new > 0 and (" (" .. a.new .. " new)") or "")
+        .. " · " .. hm(a.minutes / 60)
+    end)() or nil),
   }
 end
 
@@ -341,6 +368,7 @@ local function auto_period(kind, from, to)
     add("Distance", ranked(s.miles, function(m) return commas(m) .. " mi" end))
     add("Training", s.training > 0 and (commas(s.training) .. "h") or nil)
     add("Hours", ranked(s.tags, function(h) return commas(h) .. "h" end))
+    add("Anki", anki_line(s))
     add("Posts", s.posts and tostring(s.posts))
     add("Commits", commits)
     local money_ = money_lines(s)
@@ -352,6 +380,7 @@ local function auto_period(kind, from, to)
   if card then add("Scorecard", card) end
   add("Time", time and (time .. " (total " .. f1(s.hours) .. "h)"))
   add("Tasks done", s.done and s.done .. with_highlight(s.highlight))
+  add("Anki", anki_line(s))
   if kind == "weekly" then
     local prev = summarize(shift(from, -7), shift(from, -1))
     local this_avg, prev_avg = avg(s.weights), avg(prev.weights)
