@@ -7,5 +7,6 @@
     ./claude-code.nix
     ./mail.nix
     ./notes-sync
+    ./calendar.nix
   ];
 }
