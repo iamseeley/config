@@ -11,6 +11,8 @@
   services.krait = {
     enable = true;
     hooks = "127.0.0.1:8080";
+    # the public url of the hooks, for the answer links of kraits
+    hooksBase = "https://ts.taila8d998.ts.net";
     web = "127.0.0.1:8081";
     webHosts = [ "ts.taila8d998.ts.net" ];
     api = "127.0.0.1:8082";

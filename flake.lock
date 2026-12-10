@@ -133,11 +133,11 @@
         "rust-overlay": "rust-overlay"
       },
       "locked": {
-        "lastModified": 1796926436,
-        "narHash": "sha256-jJ8IqrlZLQXsv627tkKIFDDDyDIvPlCgd1JBfYGFSbg=",
+        "lastModified": 1797366413,
+        "narHash": "sha256-wF2yWmIhrCitBmyfcSDqeA92kGtAOKk7n8el51yMgZQ=",
         "ref": "refs/heads/main",
-        "rev": "bee7b9e8192d0121c89c8731dcc5626014069c81",
-        "revCount": 580,
+        "rev": "818c7f062d2ca6c342dd44177ca4e11b15a4a23a",
+        "revCount": 626,
         "type": "git",
         "url": "file:///Users/tseeley/Workspace/krait/krait"
       },
@@ -302,11 +302,11 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1794504872,
-        "narHash": "sha256-98FlWd3vHroMiIbS70pYYf86u8qKkqO9VbBmFusnwGU=",
+        "lastModified": 1797174075,
+        "narHash": "sha256-MSJUp+WnIErQ4noQkLSZiMiAx7Zpf5zMvaORrqaAo0A=",
         "owner": "iamseeley",
         "repo": "tseeley.com",
-        "rev": "90f8d423707f233c26cb06538196cd30ff096e5a",
+        "rev": "a3bf9b3a1d425dc7da59357fcdec549219e4a526",
         "type": "github"
       },
       "original": {
