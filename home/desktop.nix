@@ -8,5 +8,6 @@
     ./notes-sync
     ./calendar.nix
     ./anki.nix
+    ./today.nix
   ];
 }

@@ -721,6 +721,9 @@ local function open_note(kind)
   if not created then refresh_buffer(0) end -- covers a buffer that was already loaded
 end
 
+vim.api.nvim_create_user_command("NotesToday", function() open_note("daily") end,
+  { desc = "Open today's daily note" })
+
 vim.api.nvim_create_user_command("NotesRefreshAuto", function(opts)
   if not note_of(vim.api.nvim_buf_get_name(0)) then
     vim.notify("Not a daily/weekly/monthly/yearly note", vim.log.levels.WARN)
