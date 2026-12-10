@@ -3,9 +3,7 @@
 let
   # see timew-hook.py for why it replaces timewarrior's stock hook
   timewHook = pkgs.writeScript "on-modify.timewarrior" (
-    builtins.replaceStrings
-      [ "#!/usr/bin/env python3" ''TIMEW = "timew"'' ]
-      [ "#!${pkgs.python3}/bin/python3" ''TIMEW = "${pkgs.timewarrior}/bin/timew"'' ]
+    builtins.replaceStrings [ "#!/usr/bin/env python3" ] [ "#!${pkgs.python3}/bin/python3" ]
       (builtins.readFile ./timew-hook.py)
   );
 in

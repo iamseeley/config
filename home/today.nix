@@ -11,9 +11,10 @@ let
         tags+=("$(timew get "dom.active.tags.$i")")
       done
       iso=$(timew get dom.active.duration)
+      d=$(sed -nE 's/^P([0-9]+)D.*/\1/p' <<<"$iso")
       h=$(sed -nE 's/.*T([0-9]+)H.*/\1/p' <<<"$iso")
       m=$(sed -nE 's/.*[TH]([0-9]+)M.*/\1/p' <<<"$iso")
-      printf '⏱ %s %d:%02d ' "''${tags[*]}" "''${h:-0}" "''${m:-0}"
+      printf '⏱ %s %d:%02d ' "''${tags[*]}" "$(( ''${d:-0} * 24 + ''${h:-0} ))" "''${m:-0}"
     '';
   };
 
@@ -43,11 +44,26 @@ let
       fi
     '';
   };
+  # pick [context] ID…: make these tasks the +next picks for that taskwarrior
+  # context ("off" = personal by default, "work"), clearing its old picks
+  pick = pkgs.writeShellApplication {
+    name = "pick";
+    runtimeInputs = [ pkgs.taskwarrior3 ];
+    text = ''
+      context=off
+      if [ $# -gt 0 ] && ! [[ $1 =~ ^[0-9]+$ ]]; then context=$1; shift; fi
+      read -ra filter <<<"$(task _get "rc.context.$context.read")"
+      task rc.confirmation=off rc.verbose=nothing +next status:pending "(" "''${filter[@]}" ")" modify -next || true
+      for id in "$@"; do task rc.verbose=nothing "$id" modify +next; done
+      task rc.verbose=nothing +next status:pending "(" "''${filter[@]}" ")" list
+    '';
+  };
 in
 {
   home.packages = [
     today
     timew-status
+    pick
   ];
 
   programs.tmux.extraConfig = ''

@@ -21,7 +21,6 @@ import sys
 import tomllib
 from pathlib import Path
 
-TIMEW = "timew"  # Nix replaces this with the store path
 
 
 def goals():
@@ -40,7 +39,7 @@ def tags(task):
 
 
 def timew(*args):
-    subprocess.call([TIMEW, *args])
+    subprocess.call(["timew", *args])
 
 
 def main():

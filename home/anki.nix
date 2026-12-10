@@ -4,7 +4,7 @@ let
   secrets = "${config.home.homeDirectory}/.local/share/anki";
 
   # nixpkgs' Anki on macOS ships only bin/anki; this small bundle makes it a
-  # normal app (Spotlight, Dock) once copyApps puts it in Home Manager Apps
+  # normal app (in the Dock) once copyApps puts it in Home Manager Apps
   ankiApp = pkgs.runCommand "anki-app" { } ''
     app="$out/Applications/Anki.app/Contents"
     mkdir -p "$app/MacOS"

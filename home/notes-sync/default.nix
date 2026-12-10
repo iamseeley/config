@@ -1,9 +1,4 @@
-{
-  pkgs,
-  lib,
-  config,
-  ...
-}:
+{ pkgs, config, ... }:
 let
   home = config.home.homeDirectory;
 
@@ -26,7 +21,6 @@ let
       timewarrior
       hledger
       git
-      gh
       khal
       simplefin-csv
     ];
@@ -50,11 +44,6 @@ in
           Minute = 30;
         }
       ];
-      # launchd doesn't read the shell's session variables
-      EnvironmentVariables = lib.optionalAttrs (config.home.sessionVariables ? LEDGER_FILE) {
-        inherit (config.home.sessionVariables) LEDGER_FILE;
-      };
-      StandardOutPath = "${home}/data/launchd.out.log";
       StandardErrorPath = "${home}/data/launchd.err.log";
     };
   };
