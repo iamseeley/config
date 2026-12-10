@@ -278,7 +278,8 @@ local function auto_lines(kind, from, to)
     if bdays then add("Birthdays", bdays) end
     if overdue then add("Reach out", overdue) end
     local g, gy = data("garmin_daily")[date] or {}, data("garmin_daily")[y] or {}
-    add("Sleep", gy.sleep_hours and (hm(gy.sleep_hours) .. (gy.sleep_score and (" · score " .. gy.sleep_score) or "")))
+    -- Garmin dates a night's sleep by the morning you wake up
+    add("Sleep", g.sleep_hours and (hm(g.sleep_hours) .. (g.sleep_score and (" · score " .. g.sleep_score) or "")))
     add("Weight", (g.weight_lb and (f1(g.weight_lb) .. " lb")) or (gy.weight_lb and (f1(gy.weight_lb) .. " lb (yesterday)")))
     local acts = {}
     for _, a in ipairs(s.acts) do

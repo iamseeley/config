@@ -38,10 +38,15 @@ in
     enable = true;
     config = {
       ProgramArguments = [ "${notes-sync}/bin/notes-sync" ];
+      # again after waking, so last night's sleep and the morning weigh-in are in
       StartCalendarInterval = [
         {
           Hour = 4;
           Minute = 30;
+        }
+        {
+          Hour = 6;
+          Minute = 5;
         }
       ];
       StandardErrorPath = "${home}/data/launchd.err.log";

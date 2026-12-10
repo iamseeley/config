@@ -120,6 +120,11 @@ def garmin_client(login=False):
     except Exception as e:
         if login:
             raise
+        import requests
+
+        # a slow Garmin surfaces as an auth error; only a real one needs a new login
+        if isinstance(e.__cause__, requests.RequestException):
+            raise RuntimeError(f"Garmin didn't answer ({type(e.__cause__).__name__}); try again later") from e
         raise RuntimeError(f"{e} (run: notes-sync --login garmin)") from e
     return client, tokens
 
