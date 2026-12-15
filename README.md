@@ -1,1 +1,1 @@
-I Do Declare
+I do declare
