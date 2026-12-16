@@ -19,6 +19,7 @@ let
     runtimeInputs = [
       python
       pkgs.hledger
+      pkgs.git
       simplefin-csv
     ];
     text = ''exec python3 ${src}/fin_import.py "$@"'';

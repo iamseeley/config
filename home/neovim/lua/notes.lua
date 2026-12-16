@@ -20,13 +20,11 @@ require("obsidian").setup({
       end,
     },
   },
-  -- a new note from a link starts from its folder's template: people/ -> person.md
+  -- a new topic note from a link starts from templates/topic.md
   callbacks = {
     create_note = function(note)
       local rel = tostring(note.path or ""):match("^" .. vim.pesc(wiki) .. "/(.*)") or ""
-      local template = rel:match("^people/") and "person" or rel:match("^places/") and "place"
-        or rel:match("^media/") and "media" or rel:match("^notes/topics/") and "topic"
-      if template and not note.template then note.template = template .. ".md" end
+      if rel:match("^notes/topics/") and not note.template then note.template = "topic.md" end
     end,
   },
 })

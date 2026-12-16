@@ -5,7 +5,7 @@
     hledger-ui
   ];
 
-  home.sessionVariables.LEDGER_FILE = "${config.home.homeDirectory}/wiki/finances/ledger.journal";
+  home.sessionVariables.LEDGER_FILE = "${config.home.homeDirectory}/finances/ledger.journal";
 
   xdg.configFile."hledger/hledger.conf".text = ''
     [ui]

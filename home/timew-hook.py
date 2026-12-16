@@ -2,40 +2,17 @@
 """taskwarrior on-modify hook: `task start`/`task stop` drive timewarrior.
 
 Replaces timewarrior's stock hook so timew tags stay a small vocabulary:
-each interval is tagged with the task's goal and project, and the task
-description goes in an annotation instead of becoming a tag.
-
-The goal is the task's `goal` attribute if set, otherwise it is looked up
-from the project's top-level area in the [goals] table of ~/wiki/wiki.toml
-(or $WIKI_CONFIG), e.g.
-
-  [goals]
-  default = "admin"     # areas not listed
-  study = "deep"        # study.math, study.music, ...
+each interval is tagged with the task's project (`timew summary :week learn`),
+and the task description goes in an annotation instead of becoming a tag.
 """
 
 import json
-import os
 import subprocess
 import sys
-import tomllib
-from pathlib import Path
-
-
-
-def goals():
-    path = Path(os.environ.get("WIKI_CONFIG", "~/wiki/wiki.toml")).expanduser()
-    try:
-        return tomllib.loads(path.read_text()).get("goals", {})
-    except (OSError, tomllib.TOMLDecodeError):
-        return {}
 
 
 def tags(task):
-    project = task.get("project", "")
-    mapping = goals()
-    goal = task.get("goal") or mapping.get(project.split(".")[0]) or mapping.get("default")
-    return [t for t in (goal, project) if t]
+    return [task["project"]] if task.get("project") else []
 
 
 def timew(*args):
