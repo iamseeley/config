@@ -20,13 +20,10 @@ require("obsidian").setup({
       end,
     },
   },
-  -- a new topic note from a link starts from templates/topic.md
-  callbacks = {
-    create_note = function(note)
-      local rel = tostring(note.path or ""):match("^" .. vim.pesc(wiki) .. "/(.*)") or ""
-      if rel:match("^notes/topics/") and not note.template then note.template = "topic.md" end
-    end,
-  },
+  -- new notes (from a link or <leader>nn) are topics: notes/topics/, from templates/topic.md
+  notes_subdir = "notes/topics",
+  new_notes_location = "notes_subdir",
+  note = { template = "topic.md" },
 })
 
 -- This week's note, notes/weekly/<YYYY-Www>.md, from templates/weekly.md
