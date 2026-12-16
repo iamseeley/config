@@ -5,9 +5,10 @@
     ./hledger.nix
     ./claude-code.nix
     ./mail.nix
-    ./notes-sync
+    ./fin-import.nix
     ./calendar.nix
     ./anki.nix
-    ./today.nix
+    ./tasks.nix
+    ./neovim/notes.nix
   ];
 }

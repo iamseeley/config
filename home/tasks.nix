@@ -18,32 +18,6 @@ let
     '';
   };
 
-  # the "today" tmux window: today's daily note on the left, task on the right
-  today = pkgs.writeShellApplication {
-    name = "today";
-    text = ''
-      setup() {
-        local session=$1
-        if tmux list-windows -t "$session" -F '#W' | grep -qx today; then
-          tmux select-window -t "$session:today"
-          return
-        fi
-        note=$(tmux new-window -P -F '#{pane_id}' -t "$session" -n today -c ~/wiki "nvim +NotesToday")
-        list=$(tmux split-window -P -F '#{pane_id}' -h -l 40% -t "$note" -c ~/wiki)
-        tmux send-keys -t "$list" task Enter
-        tmux split-window -v -t "$list" -c ~/wiki
-        tmux select-pane -t "$note"
-      }
-
-      if [ -n "''${TMUX:-}" ]; then
-        setup "$(tmux display-message -p '#S')"
-      else
-        tmux has-session -t main 2>/dev/null || tmux new-session -d -s main
-        setup main
-        exec tmux attach -t main
-      fi
-    '';
-  };
   # pick [context] ID…: make these tasks the +next picks for that taskwarrior
   # context ("off" = personal by default, "work"), clearing its old picks
   pick = pkgs.writeShellApplication {
@@ -61,7 +35,6 @@ let
 in
 {
   home.packages = [
-    today
     timew-status
     pick
   ];

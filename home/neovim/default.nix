@@ -8,7 +8,6 @@
     ./telescope.nix
     ./conform.nix
     ./oil.nix
-    ./daily-notes.nix
     ./git.nix
     ./markdown.nix
   ];
