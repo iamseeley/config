@@ -269,11 +269,11 @@
     "secrets": {
       "flake": false,
       "locked": {
-        "lastModified": 1796844647,
-        "narHash": "sha256-rFBxvQ5EsOipmVVmvc839KJurWiysbw+M0XnTe/IZys=",
+        "lastModified": 1798226940,
+        "narHash": "sha256-YyIhoMN4VTKlhdcXKB+DDIKwN5G19izepw6ln3DtYng=",
         "ref": "refs/heads/main",
-        "rev": "c61614241b365426b150be236cbeb348b0335609",
-        "revCount": 5,
+        "rev": "2dad8b16739f70cf28031e13b339667df2fa8dd5",
+        "revCount": 6,
         "type": "git",
         "url": "ssh://git@github.com/iamseeley/secrets"
       },
@@ -302,11 +302,11 @@
         "nixpkgs": "nixpkgs_3"
       },
       "locked": {
-        "lastModified": 1797174075,
-        "narHash": "sha256-MSJUp+WnIErQ4noQkLSZiMiAx7Zpf5zMvaORrqaAo0A=",
+        "lastModified": 1798042023,
+        "narHash": "sha256-+4ocVVRpiluLuQa7gld8Lrwu/PLh4L+uuEvQqiB+Ubw=",
         "owner": "iamseeley",
         "repo": "tseeley.com",
-        "rev": "a3bf9b3a1d425dc7da59357fcdec549219e4a526",
+        "rev": "88f161bd39ff4d05fbd0cf21c1c8bb1f19fe8ced",
         "type": "github"
       },
       "original": {
