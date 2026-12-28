@@ -25,16 +25,18 @@
         user = "thomas";
         forwardAgent = true;
       };
+      # personal machines by their tailnet (MagicDNS) names, so IPs and leases never matter
       "mail" = {
-        hostname = "mail.seeley.me";
+        hostname = "mail";
         user = "root";
       };
       "apps" = {
-        hostname = "5.161.198.149";
+        hostname = "apps";
         user = "root";
       };
       "thinky" = {
-        hostname = "192.168.0.74";
+        # the router's name until thinky runs Tailscale, then "thinky"
+        hostname = "thinky.localdomain";
         user = "root";
       };
     };
