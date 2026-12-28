@@ -38,11 +38,6 @@ _dnscontrol command:
     set +a
     cd ~/config-secrets/dns && nix run nixpkgs#dnscontrol -- {{command}} --creds creds.json
 
-# Publish the latest tseeley.com commit
-site:
-    nix flake update tseeley-site
-    just deploy apps
-
 # Build family.seeley.me and rsync it to the server. Content only: no
 # nixos-rebuild, because the site is not part of the machine's closure.
 family:

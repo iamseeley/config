@@ -1,0 +1,159 @@
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  cfg = config.services.static-sites;
+  caddy = config.services.caddy;
+
+  # The only thing a site's deploy key may run. An rsync upload lands in a new
+  # release seeded with hard links to the current one, so unchanged files cost
+  # nothing, and `current` is switched only once the upload finishes; visitors
+  # never see a half-copied site. `rollback` points `current` at the release
+  # before it.
+  deployCommand =
+    name: site:
+    pkgs.writeShellApplication {
+      name = "deploy-site-${name}";
+      runtimeInputs = with pkgs; [
+        coreutils
+        findutils
+        gnugrep
+        rrsync
+        rsync
+        util-linux
+      ];
+      text = ''
+        root=${cfg.root}/${name}
+        releases=$root/releases
+
+        exec 9>"$root/.lock"
+        flock 9
+
+        switch() {
+          ln -sfn "$1" "$root/.current.tmp"
+          mv -T "$root/.current.tmp" "$root/current"
+        }
+
+        case "''${SSH_ORIGINAL_COMMAND:-}" in
+          "rsync --server "*)
+            new=$releases/$(date -u +%Y%m%dT%H%M%SZ)
+            if [ -e "$root/current" ]; then
+              cp -al "$(readlink -f "$root/current")" "$new"
+              # directories are copies, not links, so this leaves old releases alone
+              find "$new" -type d -exec chmod u+w {} +
+            else
+              mkdir -p "$new"
+            fi
+            if ! rrsync -wo "$new"; then
+              rm -rf "$new"
+              exit 1
+            fi
+            switch "$new"
+            find "$releases" -mindepth 1 -maxdepth 1 -type d | sort | head -n -${toString site.keep} | xargs -r rm -rf
+            ;;
+          rollback)
+            current=$(basename "$(readlink -f "$root/current")")
+            previous=$(find "$releases" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort | grep -B1 -x "$current" | head -n1)
+            if [ -z "$previous" ] || [ "$previous" = "$current" ]; then
+              echo "no earlier release to roll back to" >&2
+              exit 1
+            fi
+            switch "$releases/$previous"
+            echo "now serving $previous"
+            ;;
+          *)
+            echo "this key only accepts rsync uploads and 'rollback'" >&2
+            exit 1
+            ;;
+        esac
+      '';
+    };
+in
+{
+  imports = [ ./caddy.nix ];
+
+  options.services.static-sites = {
+    root = lib.mkOption {
+      type = lib.types.str;
+      default = "/var/www";
+    };
+    sites = lib.mkOption {
+      default = { };
+      description = ''
+        Static sites that deploy themselves: each gets a user named site-<name>
+        whose key can only upload to its own releases, and a Caddy host
+        serving the newest one.
+      '';
+      type = lib.types.attrsOf (
+        lib.types.submodule {
+          options = {
+            domain = lib.mkOption { type = lib.types.str; };
+            deployKey = lib.mkOption {
+              type = lib.types.str;
+              description = "Public SSH key allowed to deploy this site.";
+            };
+            keep = lib.mkOption {
+              type = lib.types.ints.positive;
+              default = 5;
+              description = "Releases kept for rollback, the current one included.";
+            };
+            extraConfig = lib.mkOption {
+              type = lib.types.lines;
+              default = "";
+              description = "Caddyfile directives placed before the file server.";
+            };
+          };
+        }
+      );
+    };
+  };
+
+  config = lib.mkIf (cfg.sites != { }) {
+    users.users = lib.mapAttrs' (
+      name: site:
+      lib.nameValuePair "site-${name}" {
+        isSystemUser = true;
+        group = "site-${name}";
+        home = "${cfg.root}/${name}";
+        # sshd runs the forced command through the login shell, so nologin won't do
+        useDefaultShell = true;
+        openssh.authorizedKeys.keys = [
+          ''restrict,command="${lib.getExe (deployCommand name site)}" ${site.deployKey}''
+        ];
+      }
+    ) cfg.sites;
+
+    users.groups = lib.mapAttrs' (name: _: lib.nameValuePair "site-${name}" { }) cfg.sites;
+
+    systemd.tmpfiles.rules = lib.concatLists (
+      lib.mapAttrsToList (name: _: [
+        "d ${cfg.root}/${name} 0750 site-${name} ${caddy.group} -"
+        "d ${cfg.root}/${name}/releases 0750 site-${name} ${caddy.group} -"
+      ]) cfg.sites
+    );
+
+    services.caddy.virtualHosts = lib.mapAttrs' (
+      name: site:
+      lib.nameValuePair site.domain {
+        extraConfig = ''
+          ${site.extraConfig}
+          handle {
+            root * ${cfg.root}/${name}/current
+            encode zstd gzip
+            header Cache-Control "public, max-age=600, must-revalidate"
+            file_server
+          }
+
+          handle_errors 404 {
+            root * ${cfg.root}/${name}/current
+            rewrite * /404.html
+            file_server
+          }
+        '';
+      }
+    ) cfg.sites;
+  };
+}

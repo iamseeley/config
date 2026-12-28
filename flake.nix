@@ -38,9 +38,6 @@
       flake = false;
     };
 
-    # not following nixpkgs: the site pins the zola version it was written for
-    tseeley-site.url = "github:iamseeley/tseeley.com";
-
     # not following nixpkgs: krait pins the release with the rust version it needs
     krait.url = "git+file:///Users/tseeley/Workspace/krait/krait";
   };
