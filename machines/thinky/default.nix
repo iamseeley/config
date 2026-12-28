@@ -3,8 +3,6 @@
   imports = [
     ./hardware-configuration.nix
     ../../modules/nixos/server.nix
-    ../../modules/services/miniflux.nix
-    ../../modules/services/shaarli.nix
   ];
 
   networking.hostName = "thinky";
