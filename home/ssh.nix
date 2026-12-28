@@ -26,10 +26,6 @@
         forwardAgent = true;
       };
       # personal machines by their tailnet (MagicDNS) names, so IPs and leases never matter
-      "mail" = {
-        hostname = "mail";
-        user = "root";
-      };
       "apps" = {
         hostname = "apps";
         user = "root";

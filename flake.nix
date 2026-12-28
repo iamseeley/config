@@ -106,7 +106,6 @@
       };
 
       nixosConfigurations = {
-        "mail" = mkNixosSystem "mail" "x86_64-linux";
         "apps" = mkNixosSystem "apps" "x86_64-linux";
         "thinky" = mkNixosSystem "thinky" "x86_64-linux";
       };
