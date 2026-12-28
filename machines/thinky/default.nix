@@ -3,6 +3,7 @@
   imports = [
     ./hardware-configuration.nix
     ../../modules/nixos/server.nix
+    ../../modules/services/forgejo-runner.nix
   ];
 
   networking.hostName = "thinky";

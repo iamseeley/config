@@ -34,6 +34,11 @@ in
         DISABLE_REGISTRATION = true;
         REQUIRE_SIGNIN_VIEW = false;
       };
+      # pushing to a new git@forge.seeley.me:<user>/<repo>.git creates it, private
+      repository = {
+        ENABLE_PUSH_CREATE_USER = true;
+        DEFAULT_PUSH_CREATE_PRIVATE = true;
+      };
       session.COOKIE_SECURE = true;
       actions.ENABLED = true;
     };
