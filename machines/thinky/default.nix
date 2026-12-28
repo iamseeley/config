@@ -13,4 +13,6 @@
   boot.loader.systemd-boot.enable = true;
   boot.loader.efi.canTouchEfiVariables = true;
   networking.networkmanager.enable = true;
+  # wired server; with wifi up too it held a second LAN address the router's DNS pointed at
+  networking.networkmanager.unmanaged = [ "wlp2s0" ];
 }

@@ -31,8 +31,7 @@
         user = "root";
       };
       "thinky" = {
-        # the router's name until thinky runs Tailscale, then "thinky"
-        hostname = "thinky.localdomain";
+        hostname = "thinky";
         user = "root";
       };
     };
