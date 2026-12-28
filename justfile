@@ -43,6 +43,16 @@ site:
     nix flake update tseeley-site
     just deploy apps
 
+# Build family.seeley.me and rsync it to the server. Content only: no
+# nixos-rebuild, because the site is not part of the machine's closure.
+family:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    cd ~/Workspace/family.seeley.me
+    nix run nixpkgs#zola -- build
+    rsync -az --delete public/ apps:/var/www/family/
+    echo "published to origin.family.seeley.me"
+
 # Rebuild and activate this Mac
 switch:
     sudo darwin-rebuild switch --flake .#work-mac
