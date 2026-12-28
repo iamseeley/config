@@ -7,6 +7,8 @@
 let
   cfg = config.services.static-sites;
   caddy = config.services.caddy;
+  rsyncSites = lib.filterAttrs (_: site: site.deploy == "rsync") cfg.sites;
+  pagesSites = lib.filterAttrs (_: site: site.deploy == "pages") cfg.sites;
 
   # The only thing a site's deploy key may run. An rsync upload lands in a new
   # release seeded with hard links to the current one, so unchanged files cost
@@ -73,7 +75,10 @@ let
     };
 in
 {
-  imports = [ ./caddy.nix ];
+  imports = [
+    ./caddy.nix
+    ./git-pages.nix
+  ];
 
   options.services.static-sites = {
     root = lib.mkOption {
@@ -83,17 +88,26 @@ in
     sites = lib.mkOption {
       default = { };
       description = ''
-        Static sites that deploy themselves: each gets a user named site-<name>
-        whose key can only upload to its own releases, and a Caddy host
-        serving the newest one.
+        Static sites that deploy themselves. An rsync site gets a user named
+        site-<name> whose key can only upload to its own releases; a pages
+        site uploads an archive to git-pages with a token whose hash is in
+        DNS at _git-pages-challenge.<domain>.
       '';
       type = lib.types.attrsOf (
         lib.types.submodule {
           options = {
             domain = lib.mkOption { type = lib.types.str; };
+            deploy = lib.mkOption {
+              type = lib.types.enum [
+                "rsync"
+                "pages"
+              ];
+              default = "rsync";
+            };
             deployKey = lib.mkOption {
-              type = lib.types.str;
-              description = "Public SSH key allowed to deploy this site.";
+              type = lib.types.nullOr lib.types.str;
+              default = null;
+              description = "Public SSH key allowed to deploy this site (rsync only).";
             };
             keep = lib.mkOption {
               type = lib.types.ints.positive;
@@ -112,6 +126,13 @@ in
   };
 
   config = lib.mkIf (cfg.sites != { }) {
+    assertions = lib.mapAttrsToList (name: site: {
+      assertion = site.deploy == "rsync" -> site.deployKey != null;
+      message = "static-sites.sites.${name} deploys with rsync and needs a deployKey";
+    }) cfg.sites;
+
+    services.git-pages.enable = lib.mkIf (pagesSites != { }) true;
+
     users.users = lib.mapAttrs' (
       name: site:
       lib.nameValuePair "site-${name}" {
@@ -124,36 +145,51 @@ in
           ''restrict,command="${lib.getExe (deployCommand name site)}" ${site.deployKey}''
         ];
       }
-    ) cfg.sites;
+    ) rsyncSites;
 
-    users.groups = lib.mapAttrs' (name: _: lib.nameValuePair "site-${name}" { }) cfg.sites;
+    users.groups = lib.mapAttrs' (name: _: lib.nameValuePair "site-${name}" { }) rsyncSites;
 
     systemd.tmpfiles.rules = lib.concatLists (
       lib.mapAttrsToList (name: _: [
         "d ${cfg.root}/${name} 0750 site-${name} ${caddy.group} -"
         "d ${cfg.root}/${name}/releases 0750 site-${name} ${caddy.group} -"
-      ]) cfg.sites
+      ]) rsyncSites
     );
 
-    services.caddy.virtualHosts = lib.mapAttrs' (
-      name: site:
-      lib.nameValuePair site.domain {
-        extraConfig = ''
-          ${site.extraConfig}
-          handle {
-            root * ${cfg.root}/${name}/current
-            encode zstd gzip
-            header Cache-Control "public, max-age=600, must-revalidate"
-            file_server
-          }
+    services.caddy.virtualHosts =
+      lib.mapAttrs' (
+        name: site:
+        lib.nameValuePair site.domain {
+          extraConfig = ''
+            ${site.extraConfig}
+            handle {
+              encode zstd gzip
+              # git-pages sends its own Cache-Control (fresh for 60s, then
+              # stale while revalidating), so Caddy doesn't add one
+              reverse_proxy localhost:${toString config.services.git-pages.port}
+            }
+          '';
+        }
+      ) pagesSites
+      // lib.mapAttrs' (
+        name: site:
+        lib.nameValuePair site.domain {
+          extraConfig = ''
+            ${site.extraConfig}
+            handle {
+              root * ${cfg.root}/${name}/current
+              encode zstd gzip
+              header Cache-Control "public, max-age=600, must-revalidate"
+              file_server
+            }
 
-          handle_errors 404 {
-            root * ${cfg.root}/${name}/current
-            rewrite * /404.html
-            file_server
-          }
-        '';
-      }
-    ) cfg.sites;
+            handle_errors 404 {
+              root * ${cfg.root}/${name}/current
+              rewrite * /404.html
+              file_server
+            }
+          '';
+        }
+      ) rsyncSites;
   };
 }

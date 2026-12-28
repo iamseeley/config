@@ -20,7 +20,7 @@
     # Bunny CDN fetches from here and serves tseeley.com
     tseeley = {
       domain = "origin.tseeley.com";
-      deployKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPeBM1OWb9sJm9oUM/ubzjrke6Hzg84jHp7kE8JL4NMf tseeley.com deploy";
+      deploy = "pages";
     };
   };
 

@@ -36,6 +36,8 @@
         gawk
         gitMinimal
         gnused
+        gnutar
+        gzip
         just
         nix
         nodejs
