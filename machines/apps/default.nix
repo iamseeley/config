@@ -10,6 +10,7 @@
     ../../modules/services/shaarli.nix
     ../../modules/services/static-sites.nix
     ../../modules/services/family-site.nix
+    ../../modules/services/forgejo.nix
   ];
 
   networking.hostName = "apps";
