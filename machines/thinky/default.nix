@@ -4,9 +4,13 @@
     ./hardware-configuration.nix
     ../../modules/nixos/server.nix
     ../../modules/services/forgejo-runner.nix
+    ../../modules/services/backup-server.nix
   ];
 
   networking.hostName = "thinky";
+
+  # until the storage box takes over; see modules/services/backup-server.nix
+  services.backup-server.clients = [ "apps" ];
 
   # the NixOS release this machine was installed with; never bump it
   system.stateVersion = "25.05";

@@ -1,6 +1,7 @@
 { config, inputs, ... }:
 {
   imports = [
+    ./backup.nix
     inputs.family-site.nixosModules.notes
   ];
 
@@ -20,4 +21,7 @@
     owner = config.services.caddy.user;
     group = config.services.caddy.group;
   };
+
+  # what relatives have written; it exists nowhere else
+  services.backup.sqliteDatabases = [ "${config.services.family-notes.stateDir}/notes.db" ];
 }

@@ -1,6 +1,9 @@
 { config, inputs, ... }:
 {
-  imports = [ ./caddy.nix ];
+  imports = [
+    ./backup.nix
+    ./caddy.nix
+  ];
 
   age.secrets.miniflux-admin.file = "${inputs.secrets}/miniflux-admin.age";
 
@@ -13,4 +16,6 @@
   services.caddy.virtualHosts."feeds.seeley.me".extraConfig = ''
     reverse_proxy ${config.services.miniflux.config.LISTEN_ADDR}
   '';
+
+  services.backup.postgresDatabases = [ "miniflux" ];
 }

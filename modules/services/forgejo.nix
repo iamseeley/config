@@ -9,7 +9,10 @@ let
   domain = "forge.seeley.me";
 in
 {
-  imports = [ ./caddy.nix ];
+  imports = [
+    ./backup.nix
+    ./caddy.nix
+  ];
 
   services.forgejo = {
     enable = true;
@@ -66,4 +69,16 @@ in
   services.caddy.virtualHosts.${domain}.extraConfig = ''
     reverse_proxy ${cfg.settings.server.HTTP_ADDR}:${toString cfg.settings.server.HTTP_PORT}
   '';
+
+  # Forgejo's docs ask for it to be stopped while backed up, so repositories
+  # and database match; it's down for the minute the backup takes
+  services.backup = {
+    paths = [ cfg.stateDir ];
+    exclude = [
+      "${cfg.stateDir}/log"
+      "${cfg.stateDir}/data/tmp"
+      "${cfg.stateDir}/data/repo-archive"
+    ];
+    stopServices = [ "forgejo" ];
+  };
 }

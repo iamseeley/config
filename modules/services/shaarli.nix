@@ -1,6 +1,9 @@
 { config, pkgs, ... }:
 {
-  imports = [ ./caddy.nix ];
+  imports = [
+    ./backup.nix
+    ./caddy.nix
+  ];
 
   users.users.shaarli = {
     isSystemUser = true;
@@ -40,4 +43,7 @@
     php_fastcgi unix/${config.services.phpfpm.pools.shaarli.socket}
     file_server
   '';
+
+  # the bookmarks; cache, pagecache and tmp are rebuilt
+  services.backup.paths = [ "/var/lib/shaarli/data" ];
 }

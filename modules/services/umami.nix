@@ -1,6 +1,9 @@
 { config, inputs, ... }:
 {
-  imports = [ ./caddy.nix ];
+  imports = [
+    ./backup.nix
+    ./caddy.nix
+  ];
 
   age.secrets.umami-app-secret.file = "${inputs.secrets}/umami-app-secret.age";
 
@@ -15,4 +18,6 @@
   services.caddy.virtualHosts."stats.seeley.me".extraConfig = ''
     reverse_proxy ${config.services.umami.settings.HOSTNAME}:${toString config.services.umami.settings.PORT}
   '';
+
+  services.backup.postgresDatabases = [ "umami" ];
 }
