@@ -31,6 +31,14 @@ in
               read the site.
             '';
           };
+          contentSecurityPolicy = lib.mkOption {
+            type = lib.types.nullOr lib.types.str;
+            default = null;
+            description = ''
+              What the site's pages may load. Written from what the site
+              actually uses, so it needs updating when that changes.
+            '';
+          };
           extraConfig = lib.mkOption {
             type = lib.types.lines;
             default = "";
@@ -58,6 +66,10 @@ in
             basic_auth @readers {
               import ${site.basicAuthFile}
             }
+          ''}
+          header Cross-Origin-Opener-Policy "same-origin"
+          ${lib.optionalString (site.contentSecurityPolicy != null) ''
+            header Content-Security-Policy "${site.contentSecurityPolicy}"
           ''}
           ${site.extraConfig}
           handle {
