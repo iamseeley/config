@@ -22,9 +22,35 @@ in
 {
   options.services.backup = {
     server = lib.mkOption {
-      type = lib.types.str;
+      type = lib.types.nullOr lib.types.str;
       default = "thinky";
-      description = "Tailnet name of the machine running the append-only rest-server.";
+      description = ''
+        Tailnet name of the machine running the append-only rest-server, or
+        null to back up to repositoryFile instead (thinky runs the server, so
+        it backs itself up straight to B2).
+      '';
+    };
+    repositoryFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = "With no server: a file naming the repository.";
+    };
+    environmentFile = lib.mkOption {
+      type = lib.types.nullOr lib.types.path;
+      default = null;
+      description = "Credentials for that repository.";
+    };
+    pruneOpts = lib.mkOption {
+      type = lib.types.listOf lib.types.str;
+      default = [ ];
+      description = ''
+        Only for a repository this machine may delete from; an append-only
+        rest-server prunes on its own side.
+      '';
+    };
+    startAt = lib.mkOption {
+      type = lib.types.str;
+      default = "04:00";
     };
     paths = lib.mkOption {
       type = lib.types.listOf lib.types.str;
@@ -54,48 +80,66 @@ in
 
   config = lib.mkIf (cfg.paths != [ ] || cfg.postgresDatabases != [ ] || cfg.sqliteDatabases != [ ]) {
     age.secrets."restic-${name}-password".file = "${inputs.secrets}/restic-${name}-password.age";
-    age.secrets."restic-${name}-rest".file = "${inputs.secrets}/restic-${name}-rest.age";
+    assertions = [
+      {
+        assertion = cfg.server != null || cfg.repositoryFile != null;
+        message = "services.backup needs a server or a repositoryFile";
+      }
+    ];
+
+    age.secrets."restic-${name}-rest" = lib.mkIf (cfg.server != null) {
+      file = "${inputs.secrets}/restic-${name}-rest.age";
+    };
     age.secrets."hc-${name}-backup".file = "${inputs.secrets}/hc-${name}-backup.age";
 
     systemd.tmpfiles.rules = [ "d ${dumps} 0700 root root -" ];
 
-    services.restic.backups.${name} = {
-      repository = "rest:http://${cfg.server}:8000/${name}/";
-      # RESTIC_REST_USERNAME and RESTIC_REST_PASSWORD
-      environmentFile = config.age.secrets."restic-${name}-rest".path;
-      passwordFile = config.age.secrets."restic-${name}-password".path;
-      initialize = true;
-      paths = [ dumps ] ++ cfg.paths;
-      inherit (cfg) exclude;
-      timerConfig = {
-        OnCalendar = "04:00";
-        RandomizedDelaySec = "30m";
-        Persistent = true;
-      };
-      # the server is append-only, so forget and prune run there, not here
+    services.restic.backups.${name} =
+      (
+        if cfg.server != null then
+          {
+            repository = "rest:http://${cfg.server}:8000/${name}/";
+            # RESTIC_REST_USERNAME and RESTIC_REST_PASSWORD
+            environmentFile = config.age.secrets."restic-${name}-rest".path;
+          }
+        else
+          { inherit (cfg) repositoryFile environmentFile; }
+      )
+      // {
+        passwordFile = config.age.secrets."restic-${name}-password".path;
+        initialize = true;
+        paths = [ dumps ] ++ cfg.paths;
+        inherit (cfg) exclude;
+        inherit (cfg) pruneOpts;
+        timerConfig = {
+          OnCalendar = cfg.startAt;
+          RandomizedDelaySec = "30m";
+          Persistent = true;
+        };
+        # against the append-only server, forget and prune run there, not here
 
-      backupPrepareCommand = ''
-        set -euo pipefail
-        ${ping "/start"}
-        rm -rf ${dumps}/*
-        ${lib.concatMapStrings (db: ''
-          ${pkgs.util-linux}/bin/runuser -u postgres -- ${postgres}/bin/pg_dump --format=custom ${db} > ${dumps}/${db}.pgdump
-        '') cfg.postgresDatabases}
-        ${lib.concatMapStrings (db: ''
-          ${lib.getExe pkgs.sqlite} ${db} ".backup '${dumps}/${baseNameOf db}'"
-        '') cfg.sqliteDatabases}
-        ${lib.concatMapStrings (s: ''
-          systemctl stop ${s}
-        '') cfg.stopServices}
-      '';
-      # runs whether or not the backup worked, so nothing stays stopped
-      backupCleanupCommand =
-        lib.concatMapStrings (s: ''
-          systemctl start ${s}
-        '') cfg.stopServices
-        + ''
-          if [ "$SERVICE_RESULT" = success ]; then ${ping ""}; else ${ping "/fail"}; fi
+        backupPrepareCommand = ''
+          set -euo pipefail
+          ${ping "/start"}
+          rm -rf ${dumps}/*
+          ${lib.concatMapStrings (db: ''
+            ${pkgs.util-linux}/bin/runuser -u postgres -- ${postgres}/bin/pg_dump --format=custom ${db} > ${dumps}/${db}.pgdump
+          '') cfg.postgresDatabases}
+          ${lib.concatMapStrings (db: ''
+            ${lib.getExe pkgs.sqlite} ${db} ".backup '${dumps}/${baseNameOf db}'"
+          '') cfg.sqliteDatabases}
+          ${lib.concatMapStrings (s: ''
+            systemctl stop ${s}
+          '') cfg.stopServices}
         '';
-    };
+        # runs whether or not the backup worked, so nothing stays stopped
+        backupCleanupCommand =
+          lib.concatMapStrings (s: ''
+            systemctl start ${s}
+          '') cfg.stopServices
+          + ''
+            if [ "$SERVICE_RESULT" = success ]; then ${ping ""}; else ${ping "/fail"}; fi
+          '';
+      };
   };
 }

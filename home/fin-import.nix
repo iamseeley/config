@@ -24,6 +24,22 @@ let
     ];
     text = ''exec python3 ${src}/fin_import.py "$@"'';
   };
+  # the nightly run: import, then copy the ledger's history to thinky, its
+  # only remote (finance data stays at home). A night away from the tailnet
+  # just means the next night pushes both.
+  fin-import-nightly = pkgs.writeShellApplication {
+    name = "fin-import-nightly";
+    runtimeInputs = [
+      fin-import
+      pkgs.git
+    ];
+    text = ''
+      fin-import
+      # macOS's own ssh: the shared ssh config uses its UseKeychain option
+      GIT_SSH_COMMAND=/usr/bin/ssh git -C "$(dirname "$LEDGER_FILE")" push -q origin main \
+        || echo "push to thinky failed; tomorrow's run will retry" >&2
+    '';
+  };
 in
 {
   home.packages = [
@@ -34,7 +50,7 @@ in
   launchd.agents.fin-import = {
     enable = true;
     config = {
-      ProgramArguments = [ "${fin-import}/bin/fin-import" ];
+      ProgramArguments = [ "${fin-import-nightly}/bin/fin-import-nightly" ];
       StartCalendarInterval = [
         {
           Hour = 4;
