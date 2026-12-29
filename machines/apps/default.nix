@@ -20,7 +20,6 @@
     # Bunny CDN fetches from here and serves tseeley.com
     tseeley = {
       domain = "origin.tseeley.com";
-      deploy = "pages";
     };
   };
 

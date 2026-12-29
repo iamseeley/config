@@ -28,7 +28,6 @@
   # _git-pages-challenge.family.seeley.me.
   services.static-sites.sites.family = {
     domain = "family.seeley.me";
-    deploy = "pages";
     # Everything is behind the family password: the tree includes living
     # people, so none of it should be public.
     basicAuthFile = config.age.secrets.family-site-basicauth.path;
