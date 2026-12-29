@@ -2,7 +2,6 @@
 {
   imports = [
     inputs.family-site.nixosModules.notes
-    ./static-sites.nix
   ];
 
   # the service's code and module live in the site repo, next to the
@@ -20,20 +19,5 @@
     file = "${inputs.secrets}/family-site-basicauth.age";
     owner = config.services.caddy.user;
     group = config.services.caddy.group;
-  };
-
-  # The site repo uploads itself to git-pages (~60MB of record scans, changed
-  # far more often than the machine), with a token whose hash is in DNS at
-  # _git-pages-challenge.family.seeley.me.
-  services.static-sites.sites.family = {
-    domain = "family.seeley.me";
-    # Everything is behind the family password: the tree includes living
-    # people, so none of it should be public.
-    basicAuthFile = config.age.secrets.family-site-basicauth.path;
-    extraConfig = ''
-      handle /api/* {
-        reverse_proxy 127.0.0.1:${toString config.services.family-notes.port}
-      }
-    '';
   };
 }
