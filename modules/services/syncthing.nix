@@ -32,7 +32,13 @@ in
     overrideFolders = true;
     settings = {
       # the usage report is opt-in anyway; say no so it never asks
-      options.urAccepted = -1;
+      options = {
+        urAccepted = -1;
+        # don't ask the router (UPnP/NAT-PMP) to forward 22000 from the
+        # internet; thinky stays home-only, and devices away from home come in
+        # through relays or QUIC hole punching instead
+        natEnabled = false;
+      };
       devices = {
         mac.id = "RIY6R3F-6FTRPOX-5VHP42M-7CIAKQB-7HNPDMF-KW7RGJZ-XNAS6QX-ZBW4NA5";
         # GrapheneOS, Syncthing-Fork; always on Mullvad, so usually via a relay
