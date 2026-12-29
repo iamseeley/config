@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   lib,
   pkgs,
   ...
@@ -16,6 +17,9 @@ in
   # connections on the home network.
   services.syncthing = {
     enable = true;
+    # 2.2.0 fixes CVE-2026-147690 (a folder-isolation leak); nixos-26.05 still
+    # ships 2.1.7, so take it from unstable until the fix is backported
+    package = (import inputs.nixpkgs { inherit (pkgs.stdenv.hostPlatform) system; }).syncthing;
     user = "tseeley";
     group = "users";
     dataDir = home;
@@ -40,7 +44,9 @@ in
   # git keeps the wiki's history here, so Syncthing must not sync .git
   systemd.tmpfiles.rules = [
     "d ${wiki} 0700 tseeley users -"
-    "f ${wiki}/.stignore 0600 tseeley users - .git"
+    # f+ rewrites it on every activation, so this list stays the source of
+    # truth; .obsidian and .trash are the phone's Obsidian app's own folders
+    "f+ ${wiki}/.stignore 0600 tseeley users - .git\\n.obsidian\\n.trash\\n"
   ];
 
   # The wiki's history: commit whatever has synced, every hour. Syncthing has
