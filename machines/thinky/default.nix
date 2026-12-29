@@ -5,6 +5,7 @@
     ../../modules/nixos/server.nix
     ../../modules/services/forgejo-runner.nix
     ../../modules/services/backup-server.nix
+    ../../modules/nixos/ntfy-alive.nix
   ];
 
   networking.hostName = "thinky";

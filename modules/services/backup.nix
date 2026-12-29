@@ -12,6 +12,12 @@ let
   # database mid-write
   dumps = "/var/backup/restic";
   postgres = config.services.postgresql.package;
+  # healthchecks.io: a check-in at the start, then success or failure; it
+  # emails if the backup fails or never runs. A failed check-in never fails
+  # the backup.
+  hc = config.age.secrets."hc-${name}-backup".path;
+  ping =
+    path: ''${lib.getExe pkgs.curl} -fsS -m 10 --retry 3 -o /dev/null "$(cat ${hc})${path}" || true'';
 in
 {
   options.services.backup = {
@@ -49,6 +55,7 @@ in
   config = lib.mkIf (cfg.paths != [ ] || cfg.postgresDatabases != [ ] || cfg.sqliteDatabases != [ ]) {
     age.secrets."restic-${name}-password".file = "${inputs.secrets}/restic-${name}-password.age";
     age.secrets."restic-${name}-rest".file = "${inputs.secrets}/restic-${name}-rest.age";
+    age.secrets."hc-${name}-backup".file = "${inputs.secrets}/hc-${name}-backup.age";
 
     systemd.tmpfiles.rules = [ "d ${dumps} 0700 root root -" ];
 
@@ -69,6 +76,7 @@ in
 
       backupPrepareCommand = ''
         set -euo pipefail
+        ${ping "/start"}
         rm -rf ${dumps}/*
         ${lib.concatMapStrings (db: ''
           ${pkgs.util-linux}/bin/runuser -u postgres -- ${postgres}/bin/pg_dump --format=custom ${db} > ${dumps}/${db}.pgdump
@@ -81,9 +89,13 @@ in
         '') cfg.stopServices}
       '';
       # runs whether or not the backup worked, so nothing stays stopped
-      backupCleanupCommand = lib.concatMapStrings (s: ''
-        systemctl start ${s}
-      '') cfg.stopServices;
+      backupCleanupCommand =
+        lib.concatMapStrings (s: ''
+          systemctl start ${s}
+        '') cfg.stopServices
+        + ''
+          if [ "$SERVICE_RESULT" = success ]; then ${ping ""}; else ${ping "/fail"}; fi
+        '';
     };
   };
 }
