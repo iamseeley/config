@@ -5,7 +5,7 @@
   # only a default (the ?), so an app's own value wins; Caddy drops ? defaults
   # on some reverse_proxy responses, which is why the two that matter aren't
   # written that way. Content-Security-Policy is per site, since only the site
-  # knows what it loads; static sites set one in static-sites.nix.
+  # knows what it loads; static sites ship one in their _headers file.
   options.services.caddy.virtualHosts = lib.mkOption {
     type = lib.types.attrsOf (
       lib.types.submodule {

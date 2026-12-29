@@ -1,9 +1,4 @@
-{
-  config,
-  inputs,
-  lib,
-  ...
-}:
+{ config, inputs, ... }:
 {
   imports = [
     inputs.family-site.nixosModules.notes
@@ -35,19 +30,6 @@
     # Everything is behind the family password: the tree includes living
     # people, so none of it should be public.
     basicAuthFile = config.age.secrets.family-site-basicauth.path;
-    # its own scripts, styles, /data and /api; map tiles from OpenStreetMap;
-    # data: for Leaflet's built-in images. The genealogy sites are only links.
-    contentSecurityPolicy = lib.concatStringsSep "; " [
-      "default-src 'self'"
-      "script-src 'self'"
-      "connect-src 'self'"
-      "style-src 'self' 'unsafe-inline'"
-      "img-src 'self' data: https://tile.openstreetmap.org"
-      "object-src 'none'"
-      "base-uri 'self'"
-      "form-action 'self'"
-      "frame-ancestors 'none'"
-    ];
     extraConfig = ''
       handle /api/* {
         reverse_proxy 127.0.0.1:${toString config.services.family-notes.port}

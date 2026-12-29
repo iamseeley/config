@@ -17,7 +17,8 @@ in
     description = ''
       Static sites that deploy themselves: each site's repo uploads an archive
       to git-pages with a token whose hash is in DNS at
-      _git-pages-challenge.<domain>, and Caddy serves the domain from it.
+      _git-pages-challenge.<domain>, and Caddy serves the domain from it. A
+      site sets its own Content-Security-Policy in a _headers file.
     '';
     type = lib.types.attrsOf (
       lib.types.submodule {
@@ -29,14 +30,6 @@ in
             description = ''
               Caddy basic_auth credentials ("user bcrypt-hash" lines) needed to
               read the site.
-            '';
-          };
-          contentSecurityPolicy = lib.mkOption {
-            type = lib.types.nullOr lib.types.str;
-            default = null;
-            description = ''
-              What the site's pages may load. Written from what the site
-              actually uses, so it needs updating when that changes.
             '';
           };
           extraConfig = lib.mkOption {
@@ -68,9 +61,6 @@ in
             }
           ''}
           header Cross-Origin-Opener-Policy "same-origin"
-          ${lib.optionalString (site.contentSecurityPolicy != null) ''
-            header Content-Security-Policy "${site.contentSecurityPolicy}"
-          ''}
           ${site.extraConfig}
           handle {
             encode zstd gzip

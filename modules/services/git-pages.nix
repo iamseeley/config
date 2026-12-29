@@ -26,6 +26,9 @@ let
       max-site-size = "512MB";
       # a whole-site upload from a home connection can outlast the 1m default
       update-timeout = "10m";
+      # each site ships its own policy in a _headers file, since only the site
+      # knows what its pages load
+      allowed-custom-headers = [ "Content-Security-Policy" ];
     };
   };
 in

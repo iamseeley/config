@@ -1,4 +1,4 @@
-{ lib, ... }:
+{ ... }:
 {
   imports = [
     ./hardware-configuration.nix
@@ -20,17 +20,6 @@
     # Bunny CDN fetches from here and serves tseeley.com
     tseeley = {
       domain = "origin.tseeley.com";
-      # its own files, plus umami's script and event endpoint
-      contentSecurityPolicy = lib.concatStringsSep "; " [
-        "default-src 'self'"
-        "script-src 'self' https://stats.seeley.me"
-        "connect-src 'self' https://stats.seeley.me"
-        "style-src 'self' 'unsafe-inline'"
-        "img-src 'self' data:"
-        "object-src 'none'"
-        "base-uri 'self'"
-        "frame-ancestors 'none'"
-      ];
     };
   };
 
