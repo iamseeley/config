@@ -38,16 +38,6 @@ _dnscontrol command:
     set +a
     cd ~/config-secrets/dns && nix run nixpkgs#dnscontrol -- {{command}} --creds creds.json
 
-# Build family.seeley.me and rsync it to the server. Content only: no
-# nixos-rebuild, because the site is not part of the machine's closure.
-family:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    cd ~/Workspace/family.seeley.me
-    nix run nixpkgs#zola -- build
-    rsync -az --delete public/ apps:/var/www/family/
-    echo "published to origin.family.seeley.me"
-
 # Rebuild and activate this Mac
 switch:
     sudo darwin-rebuild switch --flake .#work-mac

@@ -21,6 +21,12 @@ let
       type = "fs";
       fs.root = "/var/lib/git-pages/data";
     };
+    limits = {
+      # family.seeley.me is ~60MB of record scans and growing
+      max-site-size = "512MB";
+      # a whole-site upload from a home connection can outlast the 1m default
+      update-timeout = "10m";
+    };
   };
 in
 {

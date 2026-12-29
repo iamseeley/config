@@ -114,6 +114,14 @@ in
               default = 5;
               description = "Releases kept for rollback, the current one included.";
             };
+            basicAuthFile = lib.mkOption {
+              type = lib.types.nullOr lib.types.path;
+              default = null;
+              description = ''
+                Caddy basic_auth credentials ("user bcrypt-hash" lines) needed to
+                read the site.
+              '';
+            };
             extraConfig = lib.mkOption {
               type = lib.types.lines;
               default = "";
@@ -161,6 +169,17 @@ in
         name: site:
         lib.nameValuePair site.domain {
           extraConfig = ''
+            ${lib.optionalString (site.basicAuthFile != null) ''
+              # uploads carry their own Authorization header, which git-pages
+              # checks against DNS, so the site password can't also be asked of them
+              @readers not {
+                method PUT PATCH DELETE
+                header Authorization "Pages *"
+              }
+              basic_auth @readers {
+                import ${site.basicAuthFile}
+              }
+            ''}
             ${site.extraConfig}
             handle {
               encode zstd gzip
@@ -175,6 +194,11 @@ in
         name: site:
         lib.nameValuePair site.domain {
           extraConfig = ''
+            ${lib.optionalString (site.basicAuthFile != null) ''
+              basic_auth {
+                import ${site.basicAuthFile}
+              }
+            ''}
             ${site.extraConfig}
             handle {
               root * ${cfg.root}/${name}/current
