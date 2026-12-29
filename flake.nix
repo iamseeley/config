@@ -40,6 +40,13 @@
       flake = false;
     };
 
+    # family.seeley.me's notes service (nixosModules.notes); private, and read
+    # from its GitHub mirror for the same reason as secrets
+    family-site = {
+      url = "git+ssh://git@github.com/iamseeley/family.seeley.me?shallow=1";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
+
     # not following nixpkgs: krait pins the release with the rust version it needs
     krait.url = "git+file:///Users/tseeley/Workspace/krait/krait";
   };

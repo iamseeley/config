@@ -65,6 +65,27 @@
         "type": "github"
       }
     },
+    "family-site": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798555459,
+        "narHash": "sha256-/Bsl16635ya2B+C0TPg4jp5x7emPejMQrOdtk/HeIOw=",
+        "ref": "refs/heads/main",
+        "rev": "55b92144afbd51541fe1520509456918c55a43e1",
+        "shallow": true,
+        "type": "git",
+        "url": "ssh://git@github.com/iamseeley/family.seeley.me"
+      },
+      "original": {
+        "shallow": true,
+        "type": "git",
+        "url": "ssh://git@github.com/iamseeley/family.seeley.me"
+      }
+    },
     "home-manager": {
       "inputs": {
         "nixpkgs": [
@@ -219,6 +240,7 @@
       "inputs": {
         "agenix": "agenix",
         "disko": "disko",
+        "family-site": "family-site",
         "home-manager": "home-manager_2",
         "home-manager-stable": "home-manager-stable",
         "krait": "krait",

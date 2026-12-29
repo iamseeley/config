@@ -6,15 +6,14 @@
 }:
 {
   imports = [
-    ./family-notes.nix
+    inputs.family-site.nixosModules.notes
     ./static-sites.nix
   ];
 
+  # the service's code and module live in the site repo, next to the
+  # client-side notes.js that calls it
   services.family-notes = {
     enable = true;
-    # Kept here rather than fetched from the site repo, which is private and
-    # so cannot be a flake input without handing nix a token.
-    source = ./family-notes/notes.mjs;
     adminTokenFile = config.age.secrets.family-notes-admin.path;
   };
 
