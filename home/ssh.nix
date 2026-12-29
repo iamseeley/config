@@ -1,4 +1,13 @@
-{ lib, pkgs, ... }:
+{
+  inputs,
+  lib,
+  pkgs,
+  ...
+}:
+let
+  # work machines live in the private secrets repo, not here
+  private = import "${inputs.secrets}/private.nix";
+in
 {
   programs.ssh = {
     enable = true;
@@ -12,18 +21,10 @@
           KexAlgorithms = "^sntrup761x25519-sha512@openssh.com";
         };
       };
-      "d2" = {
-        user = "membrane";
-        forwardAgent = true;
-      };
       "github.com" = {
         hostname = "ssh.github.com";
         port = 443;
         user = "git";
-      };
-      "mk2" = {
-        user = "thomas";
-        forwardAgent = true;
       };
       # personal machines by their tailnet (MagicDNS) names, so IPs and leases never matter
       "apps" = {
@@ -34,6 +35,7 @@
         hostname = "thinky";
         user = "root";
       };
-    };
+    }
+    // private.sshHosts;
   };
 }

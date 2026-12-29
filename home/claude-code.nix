@@ -32,7 +32,7 @@ let
     /usr/bin/osascript -e "display notification \"$msg\" with title \"Claude: $dir\" subtitle \"$1\" sound name \"Glass\""
   '';
 
-  # ccd (Membrane dashboard daemon) reports session state through these hooks.
+  # ccd (a dashboard daemon) reports session state through these hooks.
   ccd = [
     {
       hooks = [
