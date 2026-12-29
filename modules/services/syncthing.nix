@@ -33,10 +33,18 @@ in
     settings = {
       # the usage report is opt-in anyway; say no so it never asks
       options.urAccepted = -1;
-      devices.mac.id = "RIY6R3F-6FTRPOX-5VHP42M-7CIAKQB-7HNPDMF-KW7RGJZ-XNAS6QX-ZBW4NA5";
+      devices = {
+        mac.id = "RIY6R3F-6FTRPOX-5VHP42M-7CIAKQB-7HNPDMF-KW7RGJZ-XNAS6QX-ZBW4NA5";
+        # GrapheneOS, Syncthing-Fork; always on Mullvad, so usually via a relay
+        pixel.id = "DAIVJHQ-WNF4CXI-BC6RKCM-VGVZTBD-RMI5LYD-SXO5L6M-BCDQIVM-WKW5YQW";
+      };
+      # send & receive is Syncthing's default folder type
       folders.wiki = {
         path = wiki;
-        devices = [ "mac" ];
+        devices = [
+          "mac"
+          "pixel"
+        ];
       };
     };
   };
