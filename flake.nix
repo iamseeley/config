@@ -32,7 +32,9 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
 
-    # private repo of agenix secrets, encrypted to post-quantum age keys
+    # private repo of agenix secrets, encrypted to post-quantum age keys. Pushed
+    # to forge.seeley.me, but read from its GitHub mirror: the forge runs on
+    # apps, and rebuilding a broken apps can't depend on apps.
     secrets = {
       url = "git+ssh://git@github.com/iamseeley/secrets";
       flake = false;
