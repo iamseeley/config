@@ -7,20 +7,17 @@ let
     ExtensionInstallForcelist = [
       # Bitwarden, the password manager
       "nngceckbapebfimnlniiiahkandclblb;https://clients2.google.com/service/update2/crx"
-      # Kagi's own, which keeps Kagi signed in for private windows
+      # Kagi's own: it makes Kagi the search engine (Brave asks to confirm;
+      # the DefaultSearchProvider policies are ignored on a Mac without MDM)
+      # and keeps Kagi signed in for private windows
       "cdglnehniifkbagbbombnjghhcihifij;https://clients2.google.com/service/update2/crx"
     ];
     # Bitwarden is the password manager
     PasswordManagerEnabled = false;
+    # deprecated by Chromium but still applied; drop them once brave://policy
+    # stops listing them
     AutofillCreditCardEnabled = false;
     AutofillAddressEnabled = false;
-
-    # Kagi is the search engine
-    DefaultSearchProviderEnabled = true;
-    DefaultSearchProviderName = "Kagi";
-    DefaultSearchProviderKeyword = "kagi.com";
-    DefaultSearchProviderSearchURL = "https://kagi.com/search?q={searchTerms}";
-    DefaultSearchProviderSuggestURL = "https://kagi.com/api/autosuggest?q={searchTerms}";
 
     # none of Brave's extras
     BraveRewardsDisabled = true;
