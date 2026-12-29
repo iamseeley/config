@@ -274,11 +274,11 @@
     "secrets": {
       "flake": false,
       "locked": {
-        "lastModified": 1798568232,
-        "narHash": "sha256-zz+J/fhl9u2ElAs4nFt2VSz5O60pUUhLiKIMSEPFAD0=",
+        "lastModified": 1798569110,
+        "narHash": "sha256-2OfNXmaH7cUjQqmlZ3Bh4U9rOcVvYmRsUiNSvhKCxeg=",
         "ref": "refs/heads/main",
-        "rev": "6107ab98fbef8632eb8ee1601d3df57da24dbe2b",
-        "revCount": 22,
+        "rev": "4947a4be15ed6d7b5195938e9064b0a1e0dbe663",
+        "revCount": 23,
         "type": "git",
         "url": "ssh://git@github.com/iamseeley/secrets"
       },

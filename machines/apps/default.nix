@@ -14,6 +14,7 @@
     ../../modules/services/family-site.nix
     ../../modules/services/forgejo.nix
     ../../modules/services/ntfy.nix
+    ../../modules/services/taskchampion.nix
   ];
 
   networking.hostName = "apps";
