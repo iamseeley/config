@@ -8,6 +8,7 @@ in
     ../../modules/darwin/defaults.nix
     ../../modules/darwin/yabai.nix
     ../../modules/darwin/speedlog.nix
+    ../../modules/darwin/brave.nix
     inputs.krait.darwinModules.default
   ];
 
@@ -30,7 +31,6 @@ in
   nixpkgs.config.allowUnfree = true;
   programs.fish.enable = true;
 
-  environment.systemPackages = [ pkgs.ladybird ];
 
   users.users.tseeley = {
     home = "/Users/tseeley";
@@ -80,7 +80,6 @@ in
       "screen-studio"
       "signal"
       "spotify"
-      "syncthing-app"
       "tailscale-app"
       "zed"
       "zoom"

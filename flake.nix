@@ -5,6 +5,9 @@
     # the Mac tracks unstable; servers track the current NixOS release
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     nixpkgs-stable.url = "github:nixos/nixpkgs/nixos-26.05";
+    # only for Syncthing 2.2.0 (CVE-2026-147690), on thinky and the Mac, until
+    # nixos-26.05 gets the fix and the Mac's unstable moves past it
+    nixpkgs-syncthing.url = "github:nixos/nixpkgs/nixos-unstable";
 
     # the master branch goes with nixpkgs unstable; a release branch only with its own release
     nix-darwin = {

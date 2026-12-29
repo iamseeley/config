@@ -1,4 +1,9 @@
-{ config, ... }:
+{
+  config,
+  inputs,
+  pkgs,
+  ...
+}:
 let
   wiki = "${config.home.homeDirectory}/wiki";
 in
@@ -7,6 +12,9 @@ in
   # phone. thinky keeps the wiki's git history; this copy is just the files.
   services.syncthing = {
     enable = true;
+    # 2.2.0 for CVE-2026-147690; see the nixpkgs-syncthing input
+    package =
+      (import inputs.nixpkgs-syncthing { inherit (pkgs.stdenv.hostPlatform) system; }).syncthing;
     guiAddress = "127.0.0.1:8384";
     overrideDevices = true;
     overrideFolders = true;
@@ -32,5 +40,7 @@ in
   home.file."wiki/.stignore".text = ''
     (?d).DS_Store
     .git
+    .obsidian
+    .trash
   '';
 }

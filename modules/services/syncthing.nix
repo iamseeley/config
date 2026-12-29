@@ -19,7 +19,7 @@ in
     enable = true;
     # 2.2.0 fixes CVE-2026-147690 (a folder-isolation leak); nixos-26.05 still
     # ships 2.1.7, so take it from unstable until the fix is backported
-    package = (import inputs.nixpkgs { inherit (pkgs.stdenv.hostPlatform) system; }).syncthing;
+    package = (import inputs.nixpkgs-syncthing { inherit (pkgs.stdenv.hostPlatform) system; }).syncthing;
     user = "tseeley";
     group = "users";
     dataDir = home;
