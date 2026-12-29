@@ -38,6 +38,12 @@ in
         owner = "restic";
       };
     }
+    // {
+      b2 = {
+        file = "${inputs.secrets}/b2.age";
+        owner = "restic";
+      };
+    }
     // lib.listToAttrs (
       map (
         name:
@@ -70,6 +76,33 @@ in
           };
         }
       ) cfg.clients
+      ++ map (
+        name:
+        lib.nameValuePair "restic-offsite-${name}" {
+          description = "Copy ${name}'s backups to Backblaze B2";
+          # never while a prune rewrites the repository
+          after = [ "restic-prune-${name}.service" ];
+          path = [ pkgs.rclone ];
+          serviceConfig = {
+            Type = "oneshot";
+            User = "restic";
+            # B2_BUCKET and the rclone remote "b2"
+            EnvironmentFile = config.age.secrets.b2.path;
+          };
+          # A mirror of the repository: B2 holds a complete restic repository
+          # that restores without this machine. Files a prune removes here
+          # are only hidden in B2, and the bucket keeps hidden versions for 30
+          # days, so a bad prune or a wiped disk can still be undone.
+          script = ''
+            repo=${dataDir}/${name}
+            if [ ! -s "$repo/config" ]; then
+              echo "$repo has no restic repository; refusing to mirror an empty one over the copy" >&2
+              exit 1
+            fi
+            rclone sync "$repo" "b2:$B2_BUCKET/${name}" --fast-list --transfers 4 --stats-one-line --stats 0
+          '';
+        }
+      ) cfg.clients
     );
 
     systemd.timers = lib.listToAttrs (
@@ -80,6 +113,18 @@ in
           # Sundays, well after the nightly backups
           timerConfig = {
             OnCalendar = "Sun 06:00";
+            Persistent = true;
+          };
+        }
+      ) cfg.clients
+      ++ map (
+        name:
+        lib.nameValuePair "restic-offsite-${name}" {
+          wantedBy = [ "timers.target" ];
+          # every morning, after the nightly backups (04:00 to 04:30) and,
+          # on Sundays, after the prune
+          timerConfig = {
+            OnCalendar = "07:00";
             Persistent = true;
           };
         }
