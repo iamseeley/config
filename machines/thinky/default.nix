@@ -6,6 +6,7 @@
     ../../modules/services/forgejo-runner.nix
     ../../modules/services/backup-server.nix
     ../../modules/services/backup.nix
+    ../../modules/services/syncthing.nix
     ../../modules/nixos/ntfy-alive.nix
   ];
 
