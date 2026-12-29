@@ -13,6 +13,7 @@
     "${inputs.secrets}/sites.nix"
     ../../modules/services/family-site.nix
     ../../modules/services/forgejo.nix
+    ../../modules/services/ntfy.nix
   ];
 
   networking.hostName = "apps";

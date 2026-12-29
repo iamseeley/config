@@ -3,6 +3,8 @@ let
   tseeleyKey = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIN6eIhu9iBunU+qDWOhzlRl7ysd630O29jR6Zk0125da tseeley@ts.local";
 in
 {
+  imports = [ ./notify-failure.nix ];
+
   nix.settings.trusted-users = [ "@wheel" ];
 
   nix.gc.dates = "weekly";
